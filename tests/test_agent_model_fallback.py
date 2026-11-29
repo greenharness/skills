@@ -49,24 +49,35 @@ def preferred_models(head):
 
 class AgentDefinitions(unittest.TestCase):
     def test_no_agent_pins_a_model(self):
-        # Omitting the override is a fallback only when the definition inherits.
+        # Omitting the override is a fallback only when the definition inherits,
+        # and a root on another provider (Codex, opencode) can run it at all.
         files = sorted(AGENTS.glob("*.md"))
         self.assertTrue(files)
         for f in files:
             self.assertEqual(pinned_models(frontmatter(f)), ["inherit"], f.name)
 
-    def test_every_reviewer_declares_opus(self):
+    def test_browser_check_prefers_sonnet(self):
+        # An ad hoc launch from an Opus session would otherwise run Opus for
+        # screenshots and DOM reads; the guard holds it to a named model.
+        head = frontmatter(AGENTS / "browser-check.md")
+        self.assertEqual(preferred_models(head), ["sonnet"])
+
+    def test_every_reviewer_declares_its_preference(self):
         # A guard reads this key to hold launches outside the skills to it.
+        # The panel and code-review seats run on sonnet; the two gating
+        # reviewers on opus.
         reviewers = reviewer_files()
         self.assertEqual(len(reviewers), 20, [f.name for f in reviewers])
         for f in reviewers:
-            self.assertEqual(preferred_models(frontmatter(f)), ["opus"], f.name)
+            opus = f.stem in ("implementation-review", "interface-review")
+            want = ["opus"] if opus else ["sonnet"]
+            self.assertEqual(preferred_models(frontmatter(f)), want, f.name)
 
-    def test_only_reviewers_declare_a_preference(self):
-        others = sorted(set(AGENTS.glob("*.md")) - set(reviewer_files()))
-        self.assertTrue(others)
-        for f in others:
-            self.assertEqual(preferred_models(frontmatter(f)), [], f.name)
+    def test_only_reviewers_and_browser_check_declare_a_preference(self):
+        # A new agent without a preference is fine; one with a preference is
+        # held by the guard, so it must be named here on purpose.
+        declared = {f for f in AGENTS.glob("*.md") if preferred_models(frontmatter(f))}
+        self.assertEqual(declared, set(reviewer_files()) | {AGENTS / "browser-check.md"})
 
     def test_pinned_definition_is_caught(self):
         self.assertEqual(pinned_models("name: x\nmodel: opus\n"), ["opus"])
@@ -75,14 +86,19 @@ class AgentDefinitions(unittest.TestCase):
 
 class Launchers(unittest.TestCase):
     def test_launchers_pass_the_preference_and_cite_the_policy(self):
-        for skill in ("plan-review", "worktree-task"):
+        for skill, models in (
+            ("plan-review", ['model: "sonnet"']),
+            ("worktree-task", ['model: "sonnet"', 'model: "opus"']),
+        ):
             text = (SKILLS / skill / "SKILL.md").read_text()
-            self.assertIn('model: "opus"', text, skill)
+            for m in models:
+                self.assertIn(m, text, skill)
             self.assertIn("agent-model-fallback", text, skill)
+        self.assertNotIn('model: "opus"', (SKILLS / "plan-review/SKILL.md").read_text())
 
     def test_plan_review_rule_precedes_the_first_launch(self):
         text = (SKILLS / "plan-review/SKILL.md").read_text()
-        self.assertLess(text.index('model: "opus"'), text.index("## 3. Round 1"))
+        self.assertLess(text.index('model: "sonnet"'), text.index("## 3. Round 1"))
 
     def test_marker_is_only_for_declared_preferences(self):
         text = (SKILLS / "agent-model-fallback/SKILL.md").read_text()
