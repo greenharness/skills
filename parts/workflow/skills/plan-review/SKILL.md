@@ -113,7 +113,7 @@ implementation review.
 
 ## Models
 
-Every panel launch carries `model: "opus"` on the `Agent` call: round 1,
+Every panel launch carries `model: "sonnet"` on the `Agent` call: round 1,
 round 2, the step 8 delta and every backend re-run. The agents inherit the
 root model by default, so the call is what keeps the preference. A launch
 that fails on model availability follows the `agent-model-fallback` skill.

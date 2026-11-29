@@ -19,7 +19,9 @@ guardrails (`greenbelay`) and gate (`greengate`), which is why `workflow` needs
 both parts.
 
 The review agents say `model: inherit`, so any root model can run them, and
-declare `preferred-model: opus`. The skills that launch them pass that model,
+declare a `preferred-model:`: `sonnet` for the `plan-review-*` and
+`code-review-*` seats, `opus` for `implementation-review` and
+`interface-review`. The skills that launch them pass that model,
 and fall back once to the root model when it is unavailable
 (`agent-model-fallback`); a guard can read the key to hold other launches to
 it.
