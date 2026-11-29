@@ -90,8 +90,10 @@ class AgentText(unittest.TestCase):
         self.assertIn("localhost.evil.com", section)
         self.assertIn("127.0.0.1@evil.com", section)
 
-    def test_model_is_pinned_to_sonnet(self):
-        self.assertIn("\nmodel: sonnet\n", frontmatter(self.text))
+    def test_model_is_inherited_and_prefers_sonnet(self):
+        head = frontmatter(self.text)
+        self.assertIn("\nmodel: inherit\n", head)
+        self.assertIn("\npreferred-model: sonnet\n", head)
 
 
 class SkillText(unittest.TestCase):

@@ -11,12 +11,11 @@ A named agent (a reviewer, an applier) has a **preferred model** and a
 
 ## Mechanism
 
-1. Every first-party agent definition says `model: inherit`, except
-   `browser-check`, pinned `model: sonnet` so an ad hoc launch from an Opus
-   session does not run Opus. An agent with a pinned `model:` cannot fall
-   back to the root: omitting the override still runs the pinned model. A
-   reviewer's definition also declares its preference beside it,
-   `preferred-model: <model>`, so a launch from anywhere can be held to it.
+1. Every first-party agent definition says `model: inherit`, so a root on
+   any provider runs it. An agent with a pinned `model:` cannot fall back:
+   omitting the override would still run the pinned model. A reviewer's
+   definition, and `browser-check`'s, also declares its preference beside
+   it, `preferred-model: <model>`, so a launch from anywhere can be held to it.
 2. The launcher passes the preferred model on the first attempt as the
    `model` parameter of `Agent`. Preferred model of the `plan-review-*` and
    `code-review-*` seats: `sonnet`. Of `implementation-review` and

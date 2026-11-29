@@ -49,14 +49,18 @@ def preferred_models(head):
 
 class AgentDefinitions(unittest.TestCase):
     def test_no_agent_pins_a_model(self):
-        # Omitting the override is a fallback only when the definition inherits.
-        # browser-check is pinned to sonnet: an ad hoc launch from an Opus
-        # session would otherwise run Opus for screenshots and DOM reads.
+        # Omitting the override is a fallback only when the definition inherits,
+        # and a root on another provider (Codex, opencode) can run it at all.
         files = sorted(AGENTS.glob("*.md"))
         self.assertTrue(files)
         for f in files:
-            want = ["sonnet"] if f.stem == "browser-check" else ["inherit"]
-            self.assertEqual(pinned_models(frontmatter(f)), want, f.name)
+            self.assertEqual(pinned_models(frontmatter(f)), ["inherit"], f.name)
+
+    def test_browser_check_prefers_sonnet(self):
+        # An ad hoc launch from an Opus session would otherwise run Opus for
+        # screenshots and DOM reads; the guard holds it to a named model.
+        head = frontmatter(AGENTS / "browser-check.md")
+        self.assertEqual(preferred_models(head), ["sonnet"])
 
     def test_every_reviewer_declares_its_preference(self):
         # A guard reads this key to hold launches outside the skills to it.
@@ -69,11 +73,11 @@ class AgentDefinitions(unittest.TestCase):
             want = ["opus"] if opus else ["sonnet"]
             self.assertEqual(preferred_models(frontmatter(f)), want, f.name)
 
-    def test_only_reviewers_declare_a_preference(self):
-        others = sorted(set(AGENTS.glob("*.md")) - set(reviewer_files()))
-        self.assertTrue(others)
-        for f in others:
-            self.assertEqual(preferred_models(frontmatter(f)), [], f.name)
+    def test_only_reviewers_and_browser_check_declare_a_preference(self):
+        # A new agent without a preference is fine; one with a preference is
+        # held by the guard, so it must be named here on purpose.
+        declared = {f for f in AGENTS.glob("*.md") if preferred_models(frontmatter(f))}
+        self.assertEqual(declared, set(reviewer_files()) | {AGENTS / "browser-check.md"})
 
     def test_pinned_definition_is_caught(self):
         self.assertEqual(pinned_models("name: x\nmodel: opus\n"), ["opus"])
