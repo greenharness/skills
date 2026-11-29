@@ -42,16 +42,23 @@ no workflow ran: name the conflict and resolve it in the worktree (F1).
 
 ## Phases
 
-1. [ ] Add the paragraph to `parts/gate/skills/merge-when-green/SKILL.md`; `scripts/check.sh` exits 0.
+1. [x] Add the paragraph to `parts/gate/skills/merge-when-green/SKILL.md`; `scripts/check.sh` exits 0.
 2. [ ] Land, merge on green, install the skills part (`grh install gate`) so `~/.claude/skills/merge-when-green/SKILL.md` carries it.
 
 ## Verification
 
-| Check | Input | Expected |
-| --- | --- | --- |
-| Repo check | `sh scripts/check.sh` in the worktree | exit 0 |
-| Text reads in context | Read step 2 of the edited SKILL.md | new paragraph sits in step 2, before 2b, names `DIRTY` and `mergeable` |
-| Installed copy | `grep -c mergeStateStatus ~/.claude/skills/merge-when-green/SKILL.md` after install | at least 1 |
+| Check | Input | Expected | Actual |
+| --- | --- | --- | --- |
+| Repo check | `sh scripts/check.sh` in the worktree | exit 0 | exit 0 (25 checks passed, pre-commit) |
+| Text reads in context | Read step 2 of the edited SKILL.md | new paragraph sits in step 2, before 2b, names `DIRTY` and `mergeable` | paragraph at SKILL.md:54, before 2b at :56 |
+| Installed copy | `grep -c mergeStateStatus ~/.claude/skills/merge-when-green/SKILL.md` after install | at least 1 | pending (Phase 2, after install) |
+
+## Implementation review
+
+- implementation-review (opus, round 1): approve-with-changes (about 27k tokens, 19 s).
+- Fixed: Phase 1 ticked; Verification gained an Actual column with observed results.
+- Deliberate: Verification row 2 expected cell keeps its original wording; the carried low finding stands.
+- Deliberate: DRAFT/BEHIND zero-check states left to the author (carried into implementation).
 
 ## Decision log
 
