@@ -51,6 +51,8 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
      the same turn. Before a long wait, check for leftover background shells
      of this session.
 
+   **No checks reported: read `mergeStateStatus` before waiting.** When `gh pr checks <n>` lists zero checks (it prints `no checks reported on the '<branch>' branch` and exits 1, which an `until` loop reads as "not yet"), do not poll for a runner. Run `gh pr view <n> --repo <owner>/<repo> --json mergeStateStatus,mergeable` first. `DIRTY` or `mergeable: CONFLICTING` (a conflict with the base) means GitHub ran no workflow on the PR; name the conflict in the report and resolve it in the worktree (worktree-task F1), then push again. `UNKNOWN` is GitHub still computing after a sibling merge: read again after about 10 s before deciding. Only `CLEAN`, `BLOCKED` or `UNSTABLE` with still no checks is a question for the runner to wait on.
+
 2b. **Check the plan, warn only.** If the PR adds or changes a file under
    `docs/plans/`, read its front matter from the PR head: a plan still
    `active` whose phases are all ticked, or `done` with phases unticked, is
