@@ -40,6 +40,7 @@ Check, in this order:
 4. **Effects.** An effect synchronises with something outside React and cleans up after itself; nothing that could be an event handler or a computed value is an effect.
 5. **Accessibility of controls.** Every control is reachable and operable by keyboard, has an accessible name, and announces changes a screen reader needs.
 6. **Design system.** Components come from the repository's design system; no hand-rolled layout or raw values where a token exists.
+7. **Tests select like a user.** Component and e2e tests find elements by accessible role, label or text (`getByRole`, `getByLabel`, `getByText`), never by CSS class, `data-*` hook or `getByTestId`. Readiness is gated on `aria-busy` on a named region, not on a `data-*` attribute.
 
 Every finding needs evidence: a `file:line` in the diff, or a line of the
 plan. A finding without one is a question, and belongs under "Would still

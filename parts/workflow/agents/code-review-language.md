@@ -40,6 +40,7 @@ Check, in this order:
 4. **Ownership, lifetimes, async.** As the language has them: no needless clone or copy, no borrow held across an await, no blocking call on an async path, no leaked resource.
 5. **Public API shape.** What becomes public is the smallest surface that works, documented where the language documents it, and stable for its callers.
 6. **Tests in the language's style.** Unit tests sit where the language puts them and assert behaviour, not implementation.
+7. **Suppressions.** No file-level or blanket suppression added to make a gate pass (`# pyright: report…=none`, `# type: ignore`, `# noqa`, `eslint-disable`, a module-wide `#[allow(…)]`), even when neighbouring files carry one. The fix is the type: a typed fake, a public name instead of a private import, an annotated local. A line-level suppression is acceptable only with the specific rule and a stated reason.
 
 Every finding needs evidence: a `file:line` in the diff, or a line of the
 plan. A finding without one is a question, and belongs under "Would still
