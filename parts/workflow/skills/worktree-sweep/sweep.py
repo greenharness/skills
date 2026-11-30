@@ -109,8 +109,10 @@ def circuit_record(forge: str, ok: bool):
 # process helpers
 
 
-def run(args, cwd=None, timeout=GIT_TIMEOUT, env=None):
-    """Run a command. Returns (ok, stdout). ok is False on ANY failure path."""
+def run(args, cwd=None, timeout=GIT_TIMEOUT, env=None, stderr_sink=None):
+    """Run a command. Returns (ok, stdout). ok is False on ANY failure path.
+    timeout=None waits without a deadline. When stderr_sink is a list, the
+    command's stderr (or the OS error) is appended to it."""
     try:
         p = subprocess.run(
             args,
@@ -120,8 +122,12 @@ def run(args, cwd=None, timeout=GIT_TIMEOUT, env=None):
             timeout=timeout,
             env=env,
         )
-    except (subprocess.TimeoutExpired, OSError):
+    except (subprocess.TimeoutExpired, OSError) as err:
+        if stderr_sink is not None:
+            stderr_sink.append(str(err))
         return False, ""
+    if stderr_sink is not None:
+        stderr_sink.append(p.stderr.strip())
     return p.returncode == 0, p.stdout.strip()
 
 
@@ -644,11 +650,17 @@ def local_gates(wt: Worktree, repo: Repo) -> bool:
     if not (ok and ok2):
         wt.verdict, wt.reason = UNKNOWN, "git status failed"
         return False
-    work = untracked.splitlines()
+    edited = untracked.splitlines()
+    interrupted = _real(wt.path) in read_removed()
     for path in tracked.splitlines():
-        (wt.drop if Path(path).name in DROPPABLE_DIRTY else work).append(path)
-    if work:
-        wt.verdict, wt.reason = HOLD, f"{len(work)} uncommitted change(s)"
+        # A removal this tool started and git killed mid-delete leaves tracked
+        # files missing from disk; a pure deletion there is restored from HEAD.
+        if Path(path).name in DROPPABLE_DIRTY or (interrupted and not os.path.lexists(wt.path / path)):
+            wt.drop.append(path)
+        else:
+            edited.append(path)
+    if edited:
+        wt.verdict, wt.reason = HOLD, f"{len(edited)} uncommitted change(s)"
         return False
 
     # Everything below is ref arithmetic, so refresh the refs first -- and
@@ -1412,7 +1424,10 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
     if wt.drop:
         # Generated guidance edits (DROPPABLE_DIRTY), the only dirt the gates
         # let through. Restore them, never --force the removal.
-        ok, _ = git(wt.path, "restore", "--staged", "--worktree", "--source=HEAD", "--", *wt.drop)
+        ok = all(
+            git(wt.path, "restore", "--staged", "--worktree", "--source=HEAD", "--", *wt.drop[i:i + 500], timeout=None)[0]
+            for i in range(0, len(wt.drop), 500)
+        )
         if not ok:
             return False, f"could not discard edits to {', '.join(wt.drop)}"
         log(f"DROPPED {wt.path} uncommitted {' '.join(wt.drop)}")
@@ -1422,8 +1437,15 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
     rooted_here = rooted(table, wt.path)
     if not record_removed(wt):
         return refuse_unrecorded(wt)
-    ok, out = run(["git", "-C", str(wt.primary), "worktree", "remove", str(wt.path)])
-    if not ok:
+    # No timeout: killing git mid-delete on a large tree leaves tracked files
+    # deleted and the worktree still registered.
+    stderr_lines: list[str] = []
+    removed_ok, _ = run(
+        ["git", "-C", str(wt.primary), "worktree", "remove", str(wt.path)],
+        timeout=None, stderr_sink=stderr_lines,
+    )
+    if not removed_ok:
+        log(f"REMOVE-FAILED {wt.path}: {' '.join(stderr_lines)}")
         return False, "git worktree remove refused"
     for proc in rooted_here:
         if not stop_tree(proc, classify_proc(proc, table), f"worktree {wt.path} removed"):

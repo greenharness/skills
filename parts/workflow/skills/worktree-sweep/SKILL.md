@@ -204,6 +204,12 @@ A session dir is SWEEP only when all hold:
 A git command that fails yields UNKNOWN, which is never removed. Removals are
 logged as `SCRATCH-REMOVED` in `sweep.log`.
 
+`git worktree remove` runs with no timeout (killing it mid-delete leaves a
+half-deleted worktree) and a failure logs `REMOVE-FAILED` with git's stderr. A
+worktree listed in `removed.jsonl` whose only tracked dirt is files missing from
+disk is an interrupted removal: those paths are restored from HEAD and the
+normal non-force removal finishes it. Edits and untracked files still HOLD.
+
 ## Never
 
 - Never pass `--force` to `git worktree remove`. If it refuses because of an
