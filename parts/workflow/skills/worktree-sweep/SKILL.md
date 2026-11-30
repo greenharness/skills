@@ -207,7 +207,9 @@ logged as `SCRATCH-REMOVED` in `sweep.log`.
 `git worktree remove` runs with no timeout (a hung git blocks the sweep; a
 killed git half-deletes the tree) and a failure logs `REMOVE-FAILED` with git's
 stderr. Before it runs, an attempt line (path, primary, head, time) is appended
-to `removing.jsonl`; when git itself exits non-zero a `cleared` line follows. A
+to `removing.jsonl`; when git exits non-zero on its own or never starts, a
+`cleared` line follows (a partial delete git reported is then held, not
+recovered). Only a git killed by a signal leaves the attempt open. A
 worktree whose latest line is an uncleared attempt at its current HEAD, newer
 than the worktree's creation, is an interrupted removal: tracked files missing
 from disk whose index entry still matches HEAD are restored from HEAD and the
@@ -224,8 +226,10 @@ logged as `WATCHMAN-RELEASE-FAILED`.
 
 A worktree whose `.git` file is missing, or whose `git rev-parse --show-toplevel`
 is not the worktree itself (an interrupted removal), is UNKNOWN and is never
-restored or removed: git would act on the primary checkout. Finish it by hand
-with `git worktree prune` or by removing the directory.
+restored or removed: git would act on the primary checkout. A missing `.git`
+can have other causes, so finish it by hand: check what is in the directory,
+run `git worktree prune` from the primary, and delete the directory only once
+nothing in it is yours.
 Log lines and reasons name a count and the first few paths.
 
 ## Never

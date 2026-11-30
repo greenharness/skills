@@ -1609,8 +1609,14 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
         timeout=None, stderr_sink=stderr_lines, status_sink=exit_status,
     )
     if not removed_ok:
-        if exit_status and exit_status[0] > 0:
-            record_cleared(wt)          # git refused on its own: nothing was half-deleted
+        # Only a signal-killed git (negative status) leaves the attempt open
+        # for recovery. git exiting non-zero on its own, or never starting
+        # (no status), clears it: a partial delete git reported itself is then
+        # HELD on its deletions, never restored. holds-until: the sweep dies
+        # between record_attempt and git, which leaves the attempt open -- a
+        # later deliberate unstaged deletion at that HEAD would be restored.
+        if not exit_status or exit_status[0] > 0:
+            record_cleared(wt)
         log(f"REMOVE-FAILED {wt.path}: {' '.join(stderr_lines)}")
         return False, "git worktree remove refused"
     for proc in rooted_here:
