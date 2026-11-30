@@ -131,9 +131,9 @@ The approved plan is the branch's FIRST commit, before any code.
    kebab-case, ≤5 words), with front matter per
    [plan-template.md](plan-template.md): `status: active`, `plan-id` (copied
    word for word from the approved plan-mode file), `branch`, `repos`,
-   `adrs`, and `ticket: <map-repo>:<slug>/<id>` when the plan resolves a
-   programme ticket this session claimed. Never guess
-   a ticket from the plan's prose. When this repo is not the plan's home (the repo owning its
+   `adrs`, and `ticket: <map-repo>:<programme>/<id>` when the plan resolves
+   a programme ticket this session took (step 5 claims it). Never guess a
+   ticket from the plan's prose. When this repo is not the plan's home (the repo owning its
    decision), write a **pointer file** of the same name instead
    (`canonical:`, `phases:`, `status:` for this slice, and for a ticket
    plan the canonical plan's `ticket:` plus `canonical-plan-id:` holding its
@@ -166,9 +166,10 @@ The approved plan is the branch's FIRST commit, before any code.
      name exists. Then, when `~/.claude/skills/plan-picture/check.py`
      exists, it must exit 0 on the landed plan.
 5. **Claim its ticket** before the commit, when the plan's front matter
-   has `ticket: <map-repo>:<slug>/<id>`:
+   has `ticket: <map-repo>:<programme>/<id>`. Run it from inside the task
+   worktree, which is how relais knows the plan there is this session's own:
    ```bash
-   relais programme claim <slug> <id> --dir <plan root>/<map-repo>/docs/programmes/<slug>
+   relais programme claim <programme> <id> --dir <plan root>/<map-repo>/docs/programmes/<programme>
    ```
    - Exit 0: go on.
    - Exit 3: another session holds the ticket. Its first stderr line names

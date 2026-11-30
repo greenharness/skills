@@ -17,7 +17,7 @@ plan-id: p-…              # copied from the plan-mode file; greenbelay plan-pa
 branch: feat/<name>
 repos: [<this-repo>]      # every repository the plan touches
 adrs: []                  # records this plan adds or relies on
-ticket: <map-repo>:<slug>/<id>  # only when it resolves a programme ticket you claimed
+ticket: <map-repo>:<programme>/<id>  # only when it resolves a programme ticket you claimed
 ---
 # <Title>
 
@@ -108,7 +108,7 @@ Each other repository carries a pointer with the same file name:
 ---
 canonical: decisions:docs/plans/2026-09-28-plans-and-preview.md
 phases: [2]               # the phases this repository carries
-ticket: <map-repo>:<slug>/<id>  # a ticket plan only: the canonical plan's key
+ticket: <map-repo>:<programme>/<id>  # a ticket plan only: the canonical plan's key
 canonical-plan-id: p-…    # a ticket plan only: the canonical plan's plan-id
 status: active            # this repository's slice only
 ---
