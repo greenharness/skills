@@ -140,6 +140,11 @@ The approved plan is the branch's FIRST commit, before any code.
    `plan-id`), and copy this
    repository's line from the canonical plan's `## Code review` section
    into the pointer's own `## Code review` section, verbatim.
+   Keep every inline code span (a glob, a command, a `prop: value`) on ONE
+   source line, even a long one: in a prettier-gated repository a span that
+   wraps is escaped or dedented (`**/*.{ts,tsx}` became another glob), which
+   changes the meaning and the `plan-sha`. Run prettier twice on the file;
+   any change on the second pass, or a new `\` inside a span, means one wraps.
 4. **Check its review**, before writing it:
    - **No `## Review panel` heading** (an old plan, or one the person had
      skipped): land it as it is, with a
@@ -612,7 +617,13 @@ below names one of them.
   or `git ls-remote` after a `git push`) for a PR that F9 left open. It is never "cleanup for
   later": skipping it has left merged worktrees behind.
   1. Remove this worktree from the **primary** checkout (not from inside
-     itself), using `git -C` so no `cd` persists:
+     itself), using `git -C` so no `cd` persists. First `cd <repo-root>`, in
+     its own call, when the session's working directory is this worktree
+     (or was last reported as it): relais spawns its worker with the
+     session's cwd, so removing that directory makes every spawn fail with
+     `ENOENT`, the plugin goes quiet and a live run is marked `mod_gone`
+     (seen 2026-11-07). If an orphan lease already holds a worktree,
+     continue in a fresh one on a new branch; never force the lease.
      ```bash
      git -C <repo-root> worktree remove ../<repo>-wt-<slug>
      ```
@@ -911,3 +922,7 @@ Confirm with the user before this mode if the worktree has any uncommitted work 
 Move work between a worktree and another checkout with a WIP commit, not `git stash` — `refs/stash` is shared across all worktrees of a repo. If a stash is genuinely needed, follow the "Git stash policy (worktrees)" section of `~/.claude/CLAUDE.md`: `git stash push -u -m <tag>`, then apply that entry by its sha.
 
 Don't restore a mutated file with `git checkout -- <file>` while the tree holds uncommitted work: it reverts to the last commit and takes every unstaged edit with it. Copy the file aside and copy it back.
+
+Never `cp -r` a worktree to make a scratch copy for a probe: the copy carries the worktree's `.git` file, a `gitdir:` pointer to the real `.git/worktrees/<name>`, so a `checkout -b`, `add` or `commit` inside the copy moves the REAL worktree's HEAD and index (seen 2026-11-03). Use `git worktree add --detach /tmp/x <sha>` and remove it after, or `git archive HEAD | tar -x -C /tmp/x` and a fresh `git init`. A read-only tool in a copy is fine; any git command is not.
+
+A builder fork cannot push reviewed work: the implementation-review hook counts only reviews launched from the pushing session, and a fork inherits the main session's plan mode. Hand a fork the work up to F4 only, or use a `general-purpose` agent that runs F4b itself (greenbelay 6.7.0 reads its side transcript); do not enter plan mode while a fork builds.

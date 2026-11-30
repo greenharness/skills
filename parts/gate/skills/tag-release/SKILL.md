@@ -40,6 +40,17 @@ Standing rule (see `~/.claude/CLAUDE.md` § Git hygiene): in repos where a `v*` 
    ```
    Compare against the pre-commit SHA. If the commit-msg hook rejected the commit (common failure modes in this user's repos: subject >50 chars, gitmoji-prefix eating the character budget, `--no-verify` needed for a Helm-template false-positive), HEAD will NOT have moved. **STOP here if it didn't** — surface the hook's rejection reason, fix the commit message/content, and retry step 1. Do not proceed to tagging on an unchanged HEAD.
 
+   **Lint at the version CI will use, before the tag.** A one-shot `uvx ruff`
+   keeps the version it cached, while the release workflow installs the latest:
+   a new rule (a `PLC*` under `select = ["PL"]`) passes locally, fails the
+   release and burns a tag. Run the repository's pinned copy (`.venv/bin/ruff`
+   or `uv run ruff`); with no pin, `uvx --refresh ruff check` and
+   `uvx --refresh ruff format --check`.
+
+   **Dependency checks gate this tag, not the commit.** Vulnerabilities and
+   licences matter for what ships; never propose a pre-commit dependency gate.
+   Only malware is checked earlier, before the install.
+
 3. **Only once HEAD has confirmed-advanced, tag, then push — as two separate commands.**
    From amont 2.0 (`amont --version`), push the tag with `amont land`: it runs
    the push gates and the release audits on a snapshot of the tagged commit
