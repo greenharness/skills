@@ -84,6 +84,7 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    ```
    - Each "left alone" outcome is one line in your report. Never resolve it yourself: no stash, no reset, no rebase, no checkout of another branch.
    - `--ff-only` refuses rather than overwriting an untracked file, so untracked files are not checked first.
+   - One exception to "never resolve it yourself": when the refusal names an untracked `AGENTS.md` or `CLAUDE.md`, it is a stale local copy of generated guidance that the merge now tracks. Delete that file without asking, then fast-forward again. Any other untracked file stays: say so in one line.
    - Use `git -C`, never `cd` into the live checkout: the session's cwd persists.
 
 7. **Hand off when this merge ends the work.** A merge whose worktree is
