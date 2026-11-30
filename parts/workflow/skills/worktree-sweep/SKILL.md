@@ -218,6 +218,14 @@ watchman's `.watchman-cookie-*` files at a worktree's root are not work: the
 audit ignores them, and before the removal the sweep runs `watchman watch-del`
 on the worktree and deletes them (a watched tree keeps writing new cookies,
 which `git worktree remove` refuses on).
+Only empty regular files named `.watchman-cookie-<host>-<pid>-<n>` count; any
+other file of that name still HOLDs. A failed `watch-del` or cookie delete is
+logged as `WATCHMAN-RELEASE-FAILED`.
+
+A worktree whose `.git` file is missing, or whose `git rev-parse --show-toplevel`
+is not the worktree itself (an interrupted removal), is UNKNOWN and is never
+restored or removed: git would act on the primary checkout. Finish it by hand
+with `git worktree prune` or by removing the directory.
 Log lines and reasons name a count and the first few paths.
 
 ## Never

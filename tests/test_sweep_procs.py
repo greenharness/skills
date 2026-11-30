@@ -1,6 +1,7 @@
 """Processes rooted in a worktree: classification, protection, selection,
 stopping. Constructed process tables only; no real process is read or signalled
 and nothing touches the real home."""
+import shutil
 import importlib.util
 import io
 import json
@@ -261,10 +262,13 @@ class RemoveFlow(Base):
         self.primary.mkdir()
         self.path = self.root / "wt"
         self.path.mkdir()
+        (self.path / ".git").write_text("gitdir: elsewhere\n")
         self.wt = sweep.Worktree(path=self.path, primary=self.primary, branch="b", head="h")
         self.events = []
 
         def fake_run(args, **_kwargs):
+            if "--show-toplevel" in args:
+                return True, str(self.path)
             self.events.append(tuple(args))
             return True, ""
         for target, new in (("run", fake_run),
@@ -305,7 +309,7 @@ class RemoveFlow(Base):
 
     def test_stale_registration_stops_before_prune(self):
         self.wt.prunable = True
-        self.path.rmdir()
+        shutil.rmtree(self.path)
         table = self.table(make_proc(3, 1, "sleep", cwd=self.path))
         with mock.patch.object(sweep, "read_procs", return_value=table):
             ok, what = sweep.remove(self.wt)

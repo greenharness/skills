@@ -198,6 +198,80 @@ class InterruptedRemove(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any(m.startswith("REMOVE-FAILED") and "untracked" in m for m in logged), logged)
 
+    def remove_with(self, **patches):
+        with mock.patch.object(sweep, "REMOVING_FILE", self.removing), \
+                mock.patch.object(sweep, "session_gate", return_value=({}, "")), \
+                mock.patch.object(sweep, "record_removed", return_value=True), \
+                mock.patch.object(sweep, "rooted", return_value=[]), \
+                mock.patch.object(sweep, "log"):
+            return sweep.remove(self.wt)
+
+    def test_signal_killed_removal_leaves_one_uncleared_attempt(self):
+        real_run = sweep.run
+
+        def killed(args, **kwargs):
+            if "remove" in args and "worktree" in args:
+                kwargs["status_sink"].append(-9)
+                return False, ""
+            return real_run(args, **kwargs)
+        with mock.patch.object(sweep, "run", side_effect=killed):
+            ok, _ = self.remove_with()
+        self.assertFalse(ok)
+        lines = [json.loads(line) for line in self.removing.read_text().splitlines()]
+        self.assertEqual(len(lines), 1)
+        self.assertNotIn("cleared", lines[0])
+
+    def test_watch_del_runs_after_attempt_and_before_remove(self):
+        events = []
+        real_run = sweep.run
+        real_attempt = sweep.record_attempt
+
+        def spy(args, **kwargs):
+            if args[:2] == ["watchman", "watch-del"]:
+                events.append(("watch-del", args[2]))
+                return True, ""
+            if "remove" in args and "worktree" in args:
+                events.append(("remove", None))
+            return real_run(args, **kwargs)
+
+        def attempt(wt):
+            events.append(("attempt", None))
+            return real_attempt(wt)
+        with mock.patch.object(sweep.shutil, "which", return_value="/fake/watchman"), \
+                mock.patch.object(sweep, "run", side_effect=spy), \
+                mock.patch.object(sweep, "record_attempt", side_effect=attempt):
+            ok, why = self.remove_with()
+        self.assertTrue(ok, why)
+        self.assertEqual(events, [("attempt", None), ("watch-del", str(self.path)), ("remove", None)])
+
+    def test_nested_worktree_without_git_file_is_unknown_and_primary_untouched(self):
+        write(self.repo, "AGENTS.md", "one\n")
+        sh(self.repo, "add", "AGENTS.md")
+        sh(self.repo, "commit", "-qm", "agents")
+        nested = self.repo / "nested-wt"
+        sh(self.repo, "worktree", "add", "-q", "-b", "feat/n", str(nested))
+        (self.repo / "AGENTS.md").write_text("edited\n")
+        (nested / ".git").unlink()
+        self.wt = sweep.Worktree(path=nested, primary=self.repo, branch="feat/n",
+                                 head=sh(self.repo, "rev-parse", "HEAD"))
+        self.wt.drop.append("AGENTS.md")
+        self.record()
+        self.assertFalse(self.classify())
+        self.assertEqual(self.wt.verdict, sweep.UNKNOWN)
+        self.assertIn("not its own top level", self.wt.reason)
+        ok, _ = self.remove_with()
+        self.assertFalse(ok)
+        self.assertEqual((self.repo / "AGENTS.md").read_text(), "edited\n")
+        self.assertTrue(nested.exists())
+
+    def test_non_empty_or_oddly_named_cookie_holds(self):
+        for name, body in ((".watchman-cookie-host-1-2", "x"), (".watchman-cookie-host", "")):
+            with self.subTest(name=name):
+                (self.path / name).write_text(body)
+                self.assertFalse(self.classify())
+                self.assertIn("uncommitted", self.wt.reason)
+                (self.path / name).unlink()
+
 
 if __name__ == "__main__":
     unittest.main()

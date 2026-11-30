@@ -48,6 +48,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import shutil
 import subprocess
 import sys
@@ -145,7 +146,7 @@ def git_paths(repo, *args) -> tuple[bool, list[str]]:
     return ok, [path for path in out.split("\0") if path]
 
 
-WATCHMAN_COOKIE = re.compile(r"\.watchman-cookie-[^/]+")
+WATCHMAN_COOKIE = re.compile(r"\.watchman-cookie-.+-\d+-\d+")
 
 
 def is_watchman_cookie(path: str) -> bool:
@@ -153,22 +154,37 @@ def is_watchman_cookie(path: str) -> bool:
     return WATCHMAN_COOKIE.fullmatch(path) is not None
 
 
+def is_empty_cookie_file(root: Path, name: str) -> bool:
+    """A cookie by name that is also a regular, empty file: anything else is
+    not watchman's and is left for the dirt gate and git to judge."""
+    if not is_watchman_cookie(name):
+        return False
+    try:
+        info = (root / name).lstat()
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size == 0
+
+
 def release_watchman(path: Path) -> None:
     """Drop watchman's watch on a worktree about to be removed, then delete
     the cookies it left: while watched, watchman keeps writing new cookies,
     which `git worktree remove` counts as untracked files and refuses on."""
     if shutil.which("watchman"):
-        run(["watchman", "watch-del", str(path)], timeout=30)
+        errors: list[str] = []
+        released, _ = run(["watchman", "watch-del", str(path)], timeout=30, stderr_sink=errors)
+        if not released:
+            log(f"WATCHMAN-RELEASE-FAILED {path}: {' '.join(errors)}")
     try:
         entries = list(path.iterdir())
     except OSError:
         return
     for entry in entries:
-        if is_watchman_cookie(entry.name) and entry.is_file():
+        if is_empty_cookie_file(path, entry.name):
             try:
                 entry.unlink()
-            except OSError:
-                pass
+            except OSError as err:
+                log(f"WATCHMAN-RELEASE-FAILED {entry}: {err}")
 
 
 def brief(paths, shown: int = 5) -> str:
@@ -651,6 +667,20 @@ def content_gate(wt: Worktree, repo: Repo) -> bool:
     return True
 
 
+NOT_OWN_TOPLEVEL = "worktree .git missing or not its own top level (interrupted removal?)"
+
+
+def owns_toplevel(wt: Worktree) -> bool:
+    """True only when the worktree has its own .git file and git resolves its
+    top level to the worktree itself: a half-removed worktree inside its
+    primary would otherwise resolve to the primary, and git commands run there
+    would act on the primary's files."""
+    if not (wt.path / ".git").is_file():
+        return False
+    ok, top = git(wt.path, "rev-parse", "--show-toplevel")
+    return ok and bool(top) and _real(top) == _real(wt.path)
+
+
 def local_gates(wt: Worktree, repo: Repo) -> bool:
     """Cheap, offline gates. Returns True only if still a candidate."""
     cwd = START_CWD
@@ -687,6 +717,10 @@ def local_gates(wt: Worktree, repo: Repo) -> bool:
         wt.verdict, wt.reason = (HOLD if why.startswith("a live") else UNKNOWN), why
         return False
 
+    if not owns_toplevel(wt):
+        wt.verdict, wt.reason = UNKNOWN, NOT_OWN_TOPLEVEL
+        return False
+
     # Two lists rather than `status --porcelain`: run() strips stdout, which
     # eats the leading space of a ` M path` first line and shifts its path.
     ok, tracked = git_paths(wt.path, "diff", "-z", "--name-only", "HEAD")
@@ -697,7 +731,7 @@ def local_gates(wt: Worktree, repo: Repo) -> bool:
         return False
     # watchman's sync cookies at the root are its own, not work: remove()
     # drops the watch and deletes them before git sees the tree.
-    edited = [path for path in untracked if not is_watchman_cookie(path)]
+    edited = [path for path in untracked if not is_empty_cookie_file(wt.path, path)]
     staged_paths = set(staged)
     interrupted = bool(tracked) and interrupted_removal(wt)
     for path in tracked:
@@ -1541,6 +1575,10 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
     if table is None:
         wt.verdict, wt.reason = (HOLD if why.startswith("a live") else UNKNOWN), why
         return False, why
+
+    if not owns_toplevel(wt):
+        wt.verdict, wt.reason = UNKNOWN, NOT_OWN_TOPLEVEL
+        return False, NOT_OWN_TOPLEVEL
 
     if wt.drop:
         # Generated guidance edits (DROPPABLE_DIRTY), the only dirt the gates
