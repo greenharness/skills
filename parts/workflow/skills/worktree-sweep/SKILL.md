@@ -204,11 +204,21 @@ A session dir is SWEEP only when all hold:
 A git command that fails yields UNKNOWN, which is never removed. Removals are
 logged as `SCRATCH-REMOVED` in `sweep.log`.
 
-`git worktree remove` runs with no timeout (killing it mid-delete leaves a
-half-deleted worktree) and a failure logs `REMOVE-FAILED` with git's stderr. A
-worktree listed in `removed.jsonl` whose only tracked dirt is files missing from
-disk is an interrupted removal: those paths are restored from HEAD and the
-normal non-force removal finishes it. Edits and untracked files still HOLD.
+`git worktree remove` runs with no timeout (a hung git blocks the sweep; a
+killed git half-deletes the tree) and a failure logs `REMOVE-FAILED` with git's
+stderr. Before it runs, an attempt line (path, primary, head, time) is appended
+to `removing.jsonl`; when git itself exits non-zero a `cleared` line follows. A
+worktree whose latest line is an uncleared attempt at its current HEAD, newer
+than the worktree's creation, is an interrupted removal: tracked files missing
+from disk whose index entry still matches HEAD are restored from HEAD and the
+normal non-force removal finishes it. Edits, staged changes and untracked files
+still HOLD. `removed.jsonl` stays what stops processes of a removed worktree.
+
+watchman's `.watchman-cookie-*` files at a worktree's root are not work: the
+audit ignores them, and before the removal the sweep runs `watchman watch-del`
+on the worktree and deletes them (a watched tree keeps writing new cookies,
+which `git worktree remove` refuses on).
+Log lines and reasons name a count and the first few paths.
 
 ## Never
 
