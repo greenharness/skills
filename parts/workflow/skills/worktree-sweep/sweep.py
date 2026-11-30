@@ -48,6 +48,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import shutil
 import subprocess
 import sys
@@ -109,8 +110,11 @@ def circuit_record(forge: str, ok: bool):
 # process helpers
 
 
-def run(args, cwd=None, timeout=GIT_TIMEOUT, env=None):
-    """Run a command. Returns (ok, stdout). ok is False on ANY failure path."""
+def run(args, cwd=None, timeout=GIT_TIMEOUT, env=None, stderr_sink=None, strip=True, status_sink=None):
+    """Run a command. Returns (ok, stdout). ok is False on ANY failure path.
+    timeout=None waits without a deadline. When stderr_sink is a list, the
+    command's stderr (or the OS error) is appended to it; status_sink gets the
+    exit status only when the command ran to its own exit."""
     try:
         p = subprocess.run(
             args,
@@ -120,13 +124,75 @@ def run(args, cwd=None, timeout=GIT_TIMEOUT, env=None):
             timeout=timeout,
             env=env,
         )
-    except (subprocess.TimeoutExpired, OSError):
+    except (subprocess.TimeoutExpired, OSError) as err:
+        if stderr_sink is not None:
+            stderr_sink.append(str(err))
         return False, ""
-    return p.returncode == 0, p.stdout.strip()
+    if stderr_sink is not None:
+        stderr_sink.append(p.stderr.strip())
+    if status_sink is not None:
+        status_sink.append(p.returncode)
+    return p.returncode == 0, p.stdout.strip() if strip else p.stdout
 
 
-def git(repo, *args, timeout=GIT_TIMEOUT):
-    return run(["git", "-C", str(repo), *args], timeout=timeout)
+def git(repo, *args, timeout=GIT_TIMEOUT, strip=True):
+    return run(["git", "-C", str(repo), *args], timeout=timeout, strip=strip)
+
+
+def git_paths(repo, *args) -> tuple[bool, list[str]]:
+    """Paths from a NUL-separated git listing (-z): exact for names with
+    spaces, quotes or non-ASCII bytes."""
+    ok, out = git(repo, *args, strip=False)
+    return ok, [path for path in out.split("\0") if path]
+
+
+WATCHMAN_COOKIE = re.compile(r"\.watchman-cookie-.+-\d+-\d+")
+
+
+def is_watchman_cookie(path: str) -> bool:
+    """A watchman sync cookie at the worktree root (`.watchman-cookie-<host>-<pid>-<n>`)."""
+    return WATCHMAN_COOKIE.fullmatch(path) is not None
+
+
+def is_empty_cookie_file(root: Path, name: str) -> bool:
+    """A cookie by name that is also a regular, empty file: anything else is
+    not watchman's and is left for the dirt gate and git to judge."""
+    if not is_watchman_cookie(name):
+        return False
+    try:
+        info = (root / name).lstat()
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size == 0
+
+
+def release_watchman(path: Path) -> None:
+    """Drop watchman's watch on a worktree about to be removed, then delete
+    the cookies it left: while watched, watchman keeps writing new cookies,
+    which `git worktree remove` counts as untracked files and refuses on."""
+    if shutil.which("watchman"):
+        errors: list[str] = []
+        released, _ = run(["watchman", "watch-del", str(path)], timeout=30, stderr_sink=errors)
+        if not released:
+            log(f"WATCHMAN-RELEASE-FAILED {path}: {' '.join(errors)}")
+    try:
+        entries = list(path.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        if is_empty_cookie_file(path, entry.name):
+            try:
+                entry.unlink()
+            except OSError as err:
+                log(f"WATCHMAN-RELEASE-FAILED {entry}: {err}")
+
+
+def brief(paths, shown: int = 5) -> str:
+    """A count plus the first few paths, so one huge deletion cannot make a
+    log line or a reason a wall of text."""
+    paths = list(paths)
+    head = ", ".join(paths[:shown])
+    return head if len(paths) <= shown else f"{head} and {len(paths) - shown} more ({len(paths)} in all)"
 
 
 # model
@@ -596,9 +662,23 @@ def content_gate(wt: Worktree, repo: Repo) -> bool:
             return True
         return False  # a fresh task branch: let the PR gates speak
     wt.verdict = SWEEP
-    dropped = f", drops edits to {', '.join(wt.drop)}" if wt.drop else ""
+    dropped = f", drops edits to {brief(wt.drop)}" if wt.drop else ""
     wt.reason = f"{where}, nothing else held{dropped}"
     return True
+
+
+NOT_OWN_TOPLEVEL = "worktree .git missing or not its own top level (interrupted removal?)"
+
+
+def owns_toplevel(wt: Worktree) -> bool:
+    """True only when the worktree has its own .git file and git resolves its
+    top level to the worktree itself: a half-removed worktree inside its
+    primary would otherwise resolve to the primary, and git commands run there
+    would act on the primary's files."""
+    if not (wt.path / ".git").is_file():
+        return False
+    ok, top = git(wt.path, "rev-parse", "--show-toplevel")
+    return ok and bool(top) and _real(top) == _real(wt.path)
 
 
 def local_gates(wt: Worktree, repo: Repo) -> bool:
@@ -637,18 +717,34 @@ def local_gates(wt: Worktree, repo: Repo) -> bool:
         wt.verdict, wt.reason = (HOLD if why.startswith("a live") else UNKNOWN), why
         return False
 
+    if not owns_toplevel(wt):
+        wt.verdict, wt.reason = UNKNOWN, NOT_OWN_TOPLEVEL
+        return False
+
     # Two lists rather than `status --porcelain`: run() strips stdout, which
     # eats the leading space of a ` M path` first line and shifts its path.
-    ok, tracked = git(wt.path, "diff", "--name-only", "HEAD")
-    ok2, untracked = git(wt.path, "ls-files", "--others", "--exclude-standard")
-    if not (ok and ok2):
+    ok, tracked = git_paths(wt.path, "diff", "-z", "--name-only", "HEAD")
+    ok2, staged = git_paths(wt.path, "diff", "-z", "--cached", "--name-only", "HEAD")
+    ok3, untracked = git_paths(wt.path, "ls-files", "-z", "--others", "--exclude-standard")
+    if not (ok and ok2 and ok3):
         wt.verdict, wt.reason = UNKNOWN, "git status failed"
         return False
-    work = untracked.splitlines()
-    for path in tracked.splitlines():
-        (wt.drop if Path(path).name in DROPPABLE_DIRTY else work).append(path)
-    if work:
-        wt.verdict, wt.reason = HOLD, f"{len(work)} uncommitted change(s)"
+    # watchman's sync cookies at the root are its own, not work: remove()
+    # drops the watch and deletes them before git sees the tree.
+    edited = [path for path in untracked if not is_empty_cookie_file(wt.path, path)]
+    staged_paths = set(staged)
+    interrupted = bool(tracked) and interrupted_removal(wt)
+    for path in tracked:
+        # A removal this tool started and git killed mid-delete leaves tracked
+        # files missing from disk; a pure deletion there (index still equal to
+        # HEAD for it) is restored from HEAD.
+        missing = not os.path.lexists(wt.path / path)
+        if Path(path).name in DROPPABLE_DIRTY or (interrupted and missing and path not in staged_paths):
+            wt.drop.append(path)
+        else:
+            edited.append(path)
+    if edited:
+        wt.verdict, wt.reason = HOLD, f"{len(edited)} uncommitted change(s)"
         return False
 
     # Everything below is ref arithmetic, so refresh the refs first -- and
@@ -1075,6 +1171,78 @@ def read_removed(now: float | None = None) -> dict[Path, Path | None]:
     return out
 
 
+# removing.jsonl: an attempt line before each `git worktree remove`, and a
+# cleared line when git exited non-zero on its own or never started; only a
+# git killed by a signal leaves the attempt open. A worktree whose latest line
+# is an uncleared attempt may have been half-deleted.
+REMOVING_FILE = STATE_DIR / "removing.jsonl"
+
+
+def _append_line(file: Path, record: dict) -> bool:
+    line = json.dumps(record) + "\n"
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(file, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        try:
+            os.write(descriptor, line.encode())
+        finally:
+            os.close(descriptor)
+    except OSError:
+        return False
+    return True
+
+
+def record_attempt(wt: "Worktree") -> bool:
+    return _append_line(REMOVING_FILE, {"path": str(_real(wt.path)), "primary": str(wt.primary),
+                                        "head": wt.head, "time": time.time()})
+
+
+def record_cleared(wt: "Worktree") -> bool:
+    return _append_line(REMOVING_FILE, {"path": str(_real(wt.path)), "cleared": True, "time": time.time()})
+
+
+def latest_attempt(path: Path) -> dict | None:
+    """The latest removing.jsonl line for path, or None."""
+    key = str(_real(path))
+    latest = None
+    try:
+        text = REMOVING_FILE.read_text()
+    except OSError:
+        return None
+    for line in text.splitlines():
+        try:
+            rec = json.loads(line)
+            if isinstance(rec, dict) and rec["path"] == key:
+                float(rec["time"])
+                latest = rec
+        except (ValueError, KeyError, TypeError):
+            continue
+    return latest
+
+
+def worktree_created_at(wt: "Worktree") -> float | None:
+    """mtime of <common gitdir>/worktrees/<name>/commondir, written when the
+    worktree was added."""
+    ok, gitdir = git(wt.path, "rev-parse", "--absolute-git-dir")
+    if not ok or not gitdir:
+        return None
+    try:
+        return (Path(gitdir) / "commondir").stat().st_mtime
+    except OSError:
+        return None
+
+
+def interrupted_removal(wt: "Worktree") -> bool:
+    """True when this tool's latest removal attempt on this worktree was never
+    cleared, was made at the worktree's current HEAD, and is newer than the
+    worktree itself (an older line is a reused path)."""
+    rec = latest_attempt(wt.path)
+    if rec is None or rec.get("cleared") or rec.get("head") != wt.head:
+        return False
+    created = worktree_created_at(wt)
+    return created is not None and float(rec["time"]) > created
+
+
 @dataclass
 class Owners:
     """Which paths this sweep may call its own: worktrees git registers, ones
@@ -1409,21 +1577,48 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
         wt.verdict, wt.reason = (HOLD if why.startswith("a live") else UNKNOWN), why
         return False, why
 
+    if not owns_toplevel(wt):
+        wt.verdict, wt.reason = UNKNOWN, NOT_OWN_TOPLEVEL
+        return False, NOT_OWN_TOPLEVEL
+
     if wt.drop:
         # Generated guidance edits (DROPPABLE_DIRTY), the only dirt the gates
         # let through. Restore them, never --force the removal.
-        ok, _ = git(wt.path, "restore", "--staged", "--worktree", "--source=HEAD", "--", *wt.drop)
+        ok = all(
+            git(wt.path, "restore", "--staged", "--worktree", "--source=HEAD", "--", *wt.drop[i:i + 500], timeout=None)[0]
+            for i in range(0, len(wt.drop), 500)
+        )
         if not ok:
-            return False, f"could not discard edits to {', '.join(wt.drop)}"
-        log(f"DROPPED {wt.path} uncommitted {' '.join(wt.drop)}")
+            return False, f"could not discard edits to {brief(wt.drop)}"
+        log(f"DROPPED {wt.path} uncommitted {brief(wt.drop)}")
 
     # Read before removal: once the directory is gone, a process's cwd can no
     # longer be resolved against it.
     rooted_here = rooted(table, wt.path)
     if not record_removed(wt):
         return refuse_unrecorded(wt)
-    ok, out = run(["git", "-C", str(wt.primary), "worktree", "remove", str(wt.path)])
-    if not ok:
+    if not record_attempt(wt):
+        return refuse_unrecorded(wt)
+    release_watchman(wt.path)
+    # timeout=None, deliberately: a hung git blocks the sweep, but a killed git
+    # half-deletes the tree. The first is waited out; the second needs the
+    # interrupted-removal recovery in local_gates.
+    stderr_lines: list[str] = []
+    exit_status: list[int] = []
+    removed_ok, _ = run(
+        ["git", "-C", str(wt.primary), "worktree", "remove", str(wt.path)],
+        timeout=None, stderr_sink=stderr_lines, status_sink=exit_status,
+    )
+    if not removed_ok:
+        # Only a signal-killed git (negative status) leaves the attempt open
+        # for recovery. git exiting non-zero on its own, or never starting
+        # (no status), clears it: a partial delete git reported itself is then
+        # HELD on its deletions, never restored. holds-until: the sweep dies
+        # between record_attempt and git, which leaves the attempt open -- a
+        # later deliberate unstaged deletion at that HEAD would be restored.
+        if not exit_status or exit_status[0] > 0:
+            record_cleared(wt)
+        log(f"REMOVE-FAILED {wt.path}: {' '.join(stderr_lines)}")
         return False, "git worktree remove refused"
     for proc in rooted_here:
         if not stop_tree(proc, classify_proc(proc, table), f"worktree {wt.path} removed"):

@@ -204,6 +204,34 @@ A session dir is SWEEP only when all hold:
 A git command that fails yields UNKNOWN, which is never removed. Removals are
 logged as `SCRATCH-REMOVED` in `sweep.log`.
 
+`git worktree remove` runs with no timeout (a hung git blocks the sweep; a
+killed git half-deletes the tree) and a failure logs `REMOVE-FAILED` with git's
+stderr. Before it runs, an attempt line (path, primary, head, time) is appended
+to `removing.jsonl`; when git exits non-zero on its own or never starts, a
+`cleared` line follows (a partial delete git reported is then held, not
+recovered). Only a git killed by a signal leaves the attempt open. A
+worktree whose latest line is an uncleared attempt at its current HEAD, newer
+than the worktree's creation, is an interrupted removal: tracked files missing
+from disk whose index entry still matches HEAD are restored from HEAD and the
+normal non-force removal finishes it. Edits, staged changes and untracked files
+still HOLD. `removed.jsonl` stays what stops processes of a removed worktree.
+
+watchman's `.watchman-cookie-*` files at a worktree's root are not work: the
+audit ignores them, and before the removal the sweep runs `watchman watch-del`
+on the worktree and deletes them (a watched tree keeps writing new cookies,
+which `git worktree remove` refuses on).
+Only empty regular files named `.watchman-cookie-<host>-<pid>-<n>` count; any
+other file of that name still HOLDs. A failed `watch-del` or cookie delete is
+logged as `WATCHMAN-RELEASE-FAILED`.
+
+A worktree whose `.git` file is missing, or whose `git rev-parse --show-toplevel`
+is not the worktree itself (an interrupted removal), is UNKNOWN and is never
+restored or removed: git would act on the primary checkout. A missing `.git`
+can have other causes, so finish it by hand: check what is in the directory,
+run `git worktree prune` from the primary, and delete the directory only once
+nothing in it is yours.
+Log lines and reasons name a count and the first few paths.
+
 ## Never
 
 - Never pass `--force` to `git worktree remove`. If it refuses because of an
