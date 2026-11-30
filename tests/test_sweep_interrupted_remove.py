@@ -221,6 +221,20 @@ class InterruptedRemove(unittest.TestCase):
         self.assertEqual(len(lines), 1)
         self.assertNotIn("cleared", lines[0])
 
+    def test_git_that_never_started_clears_the_attempt(self):
+        real_run = sweep.run
+
+        def never_started(args, **kwargs):
+            if "remove" in args and "worktree" in args:
+                return False, ""            # OSError path: no status recorded
+            return real_run(args, **kwargs)
+        with mock.patch.object(sweep, "run", side_effect=never_started):
+            ok, _ = self.remove_with()
+        self.assertFalse(ok)
+        lines = [json.loads(line) for line in self.removing.read_text().splitlines()]
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[1].get("cleared"))
+
     def test_watch_del_runs_after_attempt_and_before_remove(self):
         events = []
         real_run = sweep.run

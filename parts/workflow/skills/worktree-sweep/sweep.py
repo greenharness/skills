@@ -1172,8 +1172,9 @@ def read_removed(now: float | None = None) -> dict[Path, Path | None]:
 
 
 # removing.jsonl: an attempt line before each `git worktree remove`, and a
-# cleared line when git itself exited non-zero (a clean refusal). A worktree
-# whose latest line is an uncleared attempt may have been half-deleted.
+# cleared line when git exited non-zero on its own or never started; only a
+# git killed by a signal leaves the attempt open. A worktree whose latest line
+# is an uncleared attempt may have been half-deleted.
 REMOVING_FILE = STATE_DIR / "removing.jsonl"
 
 
