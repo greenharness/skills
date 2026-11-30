@@ -30,6 +30,10 @@ git fetch origin -q
 greenbelay board --repo <repo> --fetch
 ```
 
+- Read the board whole: never pipe it into `head` or `tail` (greenbelay
+  refuses that as `survey-trimmed`). On 2026-11-30 a cut at 15 lines hid
+  the worktree of a session that was already doing the same ticket. Filter
+  with `grep` when the output is long. Never cut it.
 - For each worktree, branch or plan of another session that overlaps this
   task, write one line: what it is, and the next action. Read its plan or
   pull request, message that session (`ListAgents` names the peers,
@@ -127,9 +131,13 @@ The approved plan is the branch's FIRST commit, before any code.
    kebab-case, ≤5 words), with front matter per
    [plan-template.md](plan-template.md): `status: active`, `plan-id` (copied
    word for word from the approved plan-mode file), `branch`, `repos`,
-   `adrs`. When this repo is not the plan's home (the repo owning its
+   `adrs`, and `ticket: <map-repo>:<programme>/<id>` when the plan resolves
+   a programme ticket this session took (step 5 claims it). Never guess a
+   ticket from the plan's prose. When this repo is not the plan's home (the repo owning its
    decision), write a **pointer file** of the same name instead
-   (`canonical:`, `phases:`, `status:` for this slice), and copy this
+   (`canonical:`, `phases:`, `status:` for this slice, and for a ticket
+   plan the canonical plan's `ticket:` plus `canonical-plan-id:` holding its
+   `plan-id`), and copy this
    repository's line from the canonical plan's `## Code review` section
    into the pointer's own `## Code review` section, verbatim.
 4. **Check its review**, before writing it:
@@ -157,8 +165,25 @@ The approved plan is the branch's FIRST commit, before any code.
      the same name, byte for byte, refusing if a different file of that
      name exists. Then, when `~/.claude/skills/plan-picture/check.py`
      exists, it must exit 0 on the landed plan.
-5. **Commit it alone** (with its sidecar): `docs(plan): <slug>`.
-6. **Boundary 1.** When implementation does not start in this turn, run
+5. **Claim its ticket** before the commit, when the plan's front matter
+   has `ticket: <map-repo>:<programme>/<id>`. Run it from inside the task
+   worktree, which is how relais knows the plan there is this session's own:
+   ```bash
+   relais programme claim <programme> <id> --dir <plan root>/<map-repo>/docs/programmes/<programme>
+   ```
+   - Exit 0: go on.
+   - Exit 3: another session holds the ticket. Its first stderr line names
+     it (a claim, a `prog/` branch, or a plan whose `ticket:` names it).
+     Commit nothing, report the holder, and message that session or ask
+     the person. Never `--steal`
+     unless the person says so.
+   - Any other exit: report the stderr line and stop.
+   - Without relais: say so in one line and go on.
+   - A relais older than the board question sees only claims and `prog/`
+     branches; a `could not ask greenbelay board` line means the same, and
+     the claim still counts.
+6. **Commit it alone** (with its sidecar): `docs(plan): <slug>`.
+7. **Boundary 1.** When implementation does not start in this turn, run
    [Handoff](#handoff) now: the landed plan is the whole handoff.
 
 Skip all of this for a change describable in one sentence: it joins the
@@ -665,7 +690,7 @@ d=$(git rev-parse --path-format=absolute --git-common-dir) &&
 At each of these boundaries:
 
 1. the plan has landed and implementation does not start in this turn
-   (Land the plan, step 6);
+   (Land the plan, step 7);
 2. the PR has merged and the worktree is torn down (F10 step 5);
 3. a programme ticket is closed and its PR merged;
 4. a release is verified and swept (`tag-release`);
