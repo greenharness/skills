@@ -50,3 +50,14 @@ repository). What the function returns is the report's `result`.
   import, launch); the reason is on stderr. Treat it as "Playwright failed".
 - 130 / 143: stopped by SIGINT / SIGTERM; the browser and a running npm are
   closed first, and an unfinished install directory is removed.
+
+## Render probe
+
+`render-probe.js` is one function expression, not a module: chrome-devtools
+takes its text as `evaluate_script`'s function, and a steps module runs it with
+``page.evaluate(`(${fs.readFileSync(probePath, "utf8")})()`)``. It returns
+`{counts, contrast, overflow, tinyText, brokenImage, skipped}`: text under 4.5:1
+(3:1 from 24px, or 18.66px bold), text wider than its box, text under 12px, an
+image that failed to load. Findings carry a selector and the measured value, at
+most 20 per kind. Text over an image or gradient is counted in `skipped`, not
+guessed.
