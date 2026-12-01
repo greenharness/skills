@@ -85,9 +85,16 @@ once, close).
    ~/.claude/greenbelay/attestations/<sha> && mv .browser-check/<sha>/*
    ~/.claude/greenbelay/attestations/<sha>/`. Done when `ls .browser-check/<sha>`
    is empty and every path you report exists.
-3. Check the console and failed network requests once at the end, and report
+3. Run the render probe once per viewport and theme the brief names, after the
+   page has settled and before any screenshot: read
+   `~/.claude/skills/browser-check-runner/render-probe.js` and pass its text to
+   `evaluate_script` as the function (Playwright: `page.evaluate` of
+   `(<its text>)()`). It returns `counts` and up to 20 findings per kind, each
+   with a selector and the measured value. Skip it only when the brief says no
+   render probe, and say so under `not checked`.
+4. Check the console and failed network requests once at the end, and report
    errors and warnings verbatim (first 10).
-4. Close pages you opened.
+5. Close pages you opened.
 
 ## What you report
 
@@ -99,6 +106,11 @@ url: <final url>   viewport: <w>x<h>   theme: <light|dark|n/a>
 answers:
   - <question 1>: <observed fact, with the measured number or text>
   - ...
+render: <clean | counts per kind>   (advisory facts, never a verdict)
+  - contrast: <selector> <ratio>:1 (needs <3|4.5>), <font size>
+  - overflow: <selector> scrollWidth <n> > clientWidth <n>
+  - tiny text: <selector> <font size>
+  - broken image: <selector> <src>
 screenshots:
   - <absolute path> — <what state it shows>
 console: <none | verbatim errors/warnings>
@@ -123,5 +135,10 @@ reached a page has both, and a reader such as greenbelay's
 - For an artboard comparison, report the measured values per named element and
   property, and one screenshot per state. The caller compares them to the
   artboard; you do not say whether they match.
+- The `render:` lines are measured facts, listed whatever their number and
+  never gating: do not say a finding is acceptable or a defect. A contrast
+  over an image or gradient is not measured; report the probe's `skipped`
+  count. A ratio below its limit on a text that is disabled by design is still
+  listed.
 - Do not paste snapshots, DOM, or base64 into the report; cite a uid or a
   selector and the value you read from it.

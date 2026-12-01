@@ -96,6 +96,22 @@ class AgentText(unittest.TestCase):
         self.assertIn("\npreferred-model: sonnet\n", head)
 
 
+class RenderProbeText(unittest.TestCase):
+    def test_agent_runs_the_probe_and_reports_render_lines(self):
+        text = AGENT.read_text()
+        self.assertIn("render-probe.js", text)
+        report = text[text.index("## What you report"):]
+        self.assertLess(report.index("render:"), report.index("screenshots:"))
+        # the contract greenbelay reads: browser: first, url: second
+        self.assertTrue(report.split("```\n")[1].startswith("browser:"))
+        self.assertTrue((RUNNER_DIR / "render-probe.js").read_text().lstrip().startswith("() =>"))
+
+    def test_probe_names_the_four_checks(self):
+        probe = (RUNNER_DIR / "render-probe.js").read_text()
+        for kind in ("contrast", "overflow", "tinyText", "brokenImage"):
+            self.assertIn(kind, probe)
+
+
 class SkillText(unittest.TestCase):
     def test_skill_is_not_model_invocable(self):
         head = frontmatter(SKILL.read_text())
