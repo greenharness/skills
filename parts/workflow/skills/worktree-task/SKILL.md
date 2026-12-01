@@ -925,4 +925,4 @@ Don't restore a mutated file with `git checkout -- <file>` while the tree holds 
 
 Never `cp -r` a worktree to make a scratch copy for a probe: the copy carries the worktree's `.git` file, a `gitdir:` pointer to the real `.git/worktrees/<name>`, so a `checkout -b`, `add` or `commit` inside the copy moves the REAL worktree's HEAD and index (seen 2026-11-03). Use `git worktree add --detach /tmp/x <sha>` and remove it after, or `git archive HEAD | tar -x -C /tmp/x` and a fresh `git init`. A read-only tool in a copy is fine; any git command is not.
 
-A builder fork cannot push reviewed work: the implementation-review hook counts only reviews launched from the pushing session, and a fork inherits the main session's plan mode. Hand a fork the work up to F4 only, or use a `general-purpose` agent that runs F4b itself (greenbelay 6.7.0 reads its side transcript); do not enter plan mode while a fork builds.
+A builder fork inherits the main session's plan mode: do not enter plan mode while a fork builds. Its review is not the obstacle to a push: from greenbelay 6.7.0 a fork that runs F4b itself has its review counted from its side transcript (F4b).
