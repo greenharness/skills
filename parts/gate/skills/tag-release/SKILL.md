@@ -140,16 +140,16 @@ Standing rule (see `~/.claude/CLAUDE.md` § Git hygiene): in repos where a `v*` 
    last. The backticks around the prompt are part of the line: the
    clear-relay plugin arms on nothing else, and a bare prompt fails
    silently. The prompt itself is one line with no backtick inside it.
-   In a programme the prompt is the driver's drive line, not one ticket:
-   run `relais programme next --from <repo>:<programme>` and end with the
-   whole line, wrapper included, from the slug and ids it printed:
+   In a programme the role decides the line. A ticket session that a driver
+   started reports to it and ends with no clear line (see `worktree-task`
+   Handoff, step 4). A driver runs `relais programme next --from <repo>:<programme>`
+   and end with the whole line, wrapper included, from the slug and ids it printed:
 
    ```
    safe to /clear; next: `resume <repo> <slug> drive: <ids>`
    ```
 
-   A ticket session that a driver started reports to it and ends with no
-   clear line. On exit 22 it printed a
+   On exit 22 `next` printed a
    `parked: …` line: end with `safe to /clear; ` followed by that line
    instead. On any other exit, report relais's stderr line and print no clear
    line. Without relais, name the map's own next ticket or park; a next step

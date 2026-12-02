@@ -55,6 +55,7 @@ in `merge-when-green` step 7 and in `tag-release` is rewritten the same way.
   `next --claim` command and its exit-1 lock-busy branch go; the exit-22
   parked line stays.
 - The role comes from how the session started: a session started by a driver is a ticket session and reports only; a session the person started in the programme is the driver. The skill text states this before the bullet.
+- The programme bullets in `merge-when-green` and `tag-release` repeat the rule of `worktree-task` Handoff step 4, cross-referenced by name, so each copy reads alone.
 - No file in the skills repo names `--claim` as a live step afterwards.
 
 ## Phases
@@ -64,10 +65,10 @@ in `merge-when-green` step 7 and in `tag-release` is rewritten the same way.
 
 ## Decision log
 - 2026-12-02 — tag-release carries the same one-ticket paragraph as merge-when-green; it is rewritten in the same commit, because the Answer says the skills carry no one-ticket rule. It was not named in the ticket's Look at.
+- 2026-12-02 — Phase 2 observed: `scripts/check.sh` exit 0; `greengate slot run -- python3 -m unittest discover -s tests` 167 tests OK; `grep -rn -e '--claim' parts/` no match (exit 1); `next:` matches are the drive line in worktree-task, merge-when-green and tag-release, and the size-boundary and parked lines only. Driver and ticket-session behaviour is not run against a live relais: the skills change is text the driver reads, verified by reading.
 
 ## Full reviews (reference)
 
 - backend (sonnet): round 1 approve-with-changes (4 findings: 3 accepted, 1 rejected by the author); round 2 approve, no new blocker.
 
 <!-- panel: repos=skills adds= reviewers=backend body-sha=07aa0df475f5 -->
-- 2026-12-02 — Phase 2 observed: `scripts/check.sh` exit 0; `greengate slot run -- python3 -m unittest discover -s tests` 167 tests OK; `grep -rn -e '--claim' parts/` no match (exit 1); `next:` matches are the drive line in worktree-task, merge-when-green and tag-release, and the size-boundary and parked lines only. Driver and ticket-session behaviour is not run against a live relais: the skills change is text the driver reads, verified by reading.
