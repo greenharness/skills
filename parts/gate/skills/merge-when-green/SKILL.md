@@ -150,7 +150,8 @@ An `rnd` PR runs no build or test in CI. One job verifies the push gate's signed
     inbox="$d/greenharness/inbox.md" && mkdir -p "${inbox%/*}" &&
     s8=$(printf %s "${CLAUDE_CODE_SESSION_ID:-nosession}" | cut -c1-8) &&
     line=$(<read-description> | tr '\000-\037\177' ' ') &&
-    if cut -d' ' -f3- "$inbox" 2>/dev/null | grep -qxF -- "$line"; then echo "already filed: $line"
+    if [ -z "${line// /}" ]; then echo "no main-tests description read: nothing filed, read it again"
+    elif cut -d' ' -f3- "$inbox" 2>/dev/null | grep -qxF -- "$line"; then echo "already filed: $line"
     else printf '%s %s %s\n' "$(date +%F)" "$s8" "$line" >> "$inbox" && echo "filed red main in inbox: $line"; fi
   ```
   `<read-description>` is the command that prints the status's description straight from the API, never the text pasted in: it is CI output holding test ids, and a `$(…)` or backtick in it would run. On GitHub: `gh api repos/<owner>/<repo>/commits/<main-sha>/statuses --jq '[.[] | select(.context=="greensummit/main-tests")][0].description'`. The worktree-task handoff files that line as a follow-up ticket. No `greensummit/main-tests` yet (main's run still going) is not red: merge.
