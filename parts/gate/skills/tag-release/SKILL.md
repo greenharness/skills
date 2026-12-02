@@ -143,7 +143,7 @@ Standing rule (see `~/.claude/CLAUDE.md` § Git hygiene): in repos where a `v*` 
    In a programme the role decides the line. A ticket session that a driver
    started reports to it and ends with no clear line (see `worktree-task`
    Handoff, step 4). A driver runs `relais programme next --from <repo>:<programme>`
-   and end with the whole line, wrapper included, from the slug and ids it printed:
+   and ends with the whole line, wrapper included, from the slug and ids it printed:
 
    ```
    safe to /clear; next: `resume <repo> <slug> drive: <ids>`
