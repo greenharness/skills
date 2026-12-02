@@ -213,9 +213,12 @@ below names one of them.
     with `reviewed-by-patch` or `reviewed-by-patch-notes-moved` in the
     journal needed none. A refusal that names the review is an expected
     answer, not a failed check: it sends you back to F4b.
-  - **A conflict that only keeps both sides of the release notes**
-    (the root `CHANGELOG.md`, which the branch already modifies, and nothing
-    else) usually changes no line the reviewer read: launch no review,
+  - **A conflict in the root `CHANGELOG.md`** means a note went under
+    `## Unreleased` instead of a fragment (`amont changelog new`, a file under
+    `changes/`): move the note to a fragment and take main's `CHANGELOG.md`
+    whole. Where `changes/` does not exist yet, a conflict that only keeps
+    both sides of the release notes (the root `CHANGELOG.md`, which the
+    branch already modifies, and nothing else) usually changes no line the reviewer read: launch no review,
     brief or Delta, and let the push decide. It still misses when main changed a rule file (`AGENTS.md`, `CLAUDE.md`,
     `.adr.yaml`, `.adr/`, `.claude/`), or when the resolution adds a line
     of its own (an `## Unreleased` heading put back after a release).
@@ -594,7 +597,10 @@ below names one of them.
     the push, give the guide, and ask again.
 - **F8.** Any code change after F4 returns to F1. A rebase returns to F1
   only to run F2 again when its conflict resolution touched something beyond
-  `CHANGELOG.md`; the review follows the hook's answer at the push (F1).
+  `CHANGELOG.md` and the note moved into `changes/`; the review follows the hook's answer at the push (F1). A
+  user-visible change records its release note as a fragment, `amont
+  changelog new` (amont 6.3.1 or later; a file under `changes/`), never as an
+  edit under `## Unreleased`; a release collects the fragments.
 - **F9. Merge on green**. Do not stop at an open pull
   request, and do not ask: run the `merge-when-green` skill on every
   implementation PR this finish opened. It merges once every check on the

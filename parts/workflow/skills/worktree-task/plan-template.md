@@ -49,7 +49,9 @@ line under the heading.
 ## Phases
 Each phase names, in backticks, every file it touches: the review panel is
 seated from those files' types. A release or docs phase names its files too
-(`CHANGELOG.md`). A phase that names no file brings back the panel of every
+(`CHANGELOG.md`; where the repository has a `changes/` directory, the
+fragment `changes/<slug>.md` that `amont changelog new` writes, never an edit
+under `## Unreleased`). A phase that names no file brings back the panel of every
 area the repositories have.
 - [ ] Phase 1 — <one line>: `src/<file>.rs`, `docs/<file>.md`; becomes one
   or more commits
