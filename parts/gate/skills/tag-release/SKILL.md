@@ -27,12 +27,34 @@ Standing rule (see `~/.claude/CLAUDE.md` § Git hygiene): in repos where a `v*` 
    alone and say the board is a gap. Done when the tag is absent and no
    live session's branch bumps the version, or the person said to go on.
 
+0b. **Collect the release notes, when the repository keeps fragments** (a
+   `changes/` directory with `*.md` files at its root). Run it in the release
+   worktree, before the release commit, so the fragments fold into
+   `CHANGELOG.md` and leave `changes/` in the same commit as the version bump:
+   ```bash
+   amont --version                       # 6.3.1 or later (6.3.0 was never published); else stop and name the upgrade
+   amont changelog collect <version>     # add --dry-run first to read the plan
+   git add -A -- CHANGELOG.md changes
+   ```
+   It writes `## v<version>` below `## Unreleased` in merge order and deletes
+   the fragments; it stages and commits nothing. A refusal (an empty
+   fragment, the version already in `CHANGELOG.md`) names the file: fix it and
+   run it again. A repository with no `changes/` keeps writing its `## v<version>`
+   section by hand.
+
 1. **Land the code change as its own commit, if not already committed.**
    ```bash
    git status
    git add <explicit files>          # not -A/-u, per git-hygiene rule — check what's actually staged
    git commit -m "..."
    ```
+   **Bump every version file the release guard compares with the tag.** List
+   them from the guard, never from memory: `grep -n 'does not match\|version' .github/workflows/release*.yaml`.
+   greengate's guard reads three: `Cargo.toml` (`[workspace.package] version`
+   and the `version =` beside each `path =` dependency), `greenharness.toml`
+   (`[extension] version`) and a `## v<version>` heading in `CHANGELOG.md`.
+   v6.3.0 was tagged with `greenharness.toml` still at 6.2.0, the guard
+   refused, and the fix was the next version, 6.3.1.
 
 2. **Verify HEAD actually advanced before doing anything else.**
    ```bash
