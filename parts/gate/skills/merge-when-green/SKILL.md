@@ -144,14 +144,13 @@ An `rnd` PR runs no build or test in CI. One job verifies the push gate's signed
 - **Green** is the `greensummit/push-gate` status `success` on the head sha. Other checks on the PR do not decide. On GitHub read the newest one with `gh api repos/<owner>/<repo>/commits/<sha>/statuses --jq '[.[] | select(.context=="greensummit/push-gate")][0].state'`; on another forge, its statuses API, where a terminal state wins over `pending`. An agent's word, a local run or a missing status is never green.
 - **Missing**: wait as for a PR with no checks. Print `waiting for greensummit/push-gate on <short sha>` once, and again only when the state changes. Stop after 30 minutes with `TIMEOUT: greensummit/push-gate never posted on <short sha>` and the command to re-check; never merge on a timeout.
 - **`failure`**: red, as in step 5. Its description says what to do (usually `greengate land` again, which signs the note).
-- **Before the merge, read main.** Take main's latest `greensummit/main-tests` status (on `git rev-parse origin/<base>`). On `failure`, append its description as posted (normally `red main since <sha>: <test ids>`) to the repository's inbox as one line, and still merge: a red `rnd` main blocks nothing and nothing reverts it. Turn control characters into spaces, write once, and skip the write when the inbox already holds a line for that sha:
+- **Before the merge, read main.** Take main's latest `greensummit/main-tests` status (on `git rev-parse origin/<base>`). On `failure`, append its description as posted (normally `red main since <sha>: <test ids>`) to the repository's inbox as one line, and still merge: a red `rnd` main blocks nothing and nothing reverts it. Turn control characters into spaces, write once, and skip the write when the inbox already holds that same text (a new failure in the same red streak keeps the `since` sha but names new ids, so it is filed):
   ```bash
   d=$(git -C <worktree> rev-parse --path-format=absolute --git-common-dir) &&
     inbox="$d/greenharness/inbox.md" && mkdir -p "${inbox%/*}" &&
     s8=$(printf %s "${CLAUDE_CODE_SESSION_ID:-nosession}" | cut -c1-8) &&
     line=$(<read-description> | tr '\000-\037\177' ' ') &&
-    sha=$(printf %s "$line" | sed -n 's/^red main since \([0-9a-f]*\):.*/\1/p') &&
-    if [ -n "$sha" ] && grep -qF "red main since $sha" "$inbox" 2>/dev/null; then echo "red main since $sha already filed"
+    if cut -d' ' -f3- "$inbox" 2>/dev/null | grep -qxF -- "$line"; then echo "already filed: $line"
     else printf '%s %s %s\n' "$(date +%F)" "$s8" "$line" >> "$inbox" && echo "filed red main in inbox: $line"; fi
   ```
   `<read-description>` is the command that prints the status's description straight from the API, never the text pasted in: it is CI output holding test ids, and a `$(…)` or backtick in it would run. On GitHub: `gh api repos/<owner>/<repo>/commits/<main-sha>/statuses --jq '[.[] | select(.context=="greensummit/main-tests")][0].description'`. The worktree-task handoff files that line as a follow-up ticket. No `greensummit/main-tests` yet (main's run still going) is not red: merge.
