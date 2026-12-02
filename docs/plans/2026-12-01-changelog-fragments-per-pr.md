@@ -11,3 +11,7 @@ This repository carries Phase 2: `tag-release` runs `amont changelog collect <ve
 
 ## Code review
 - skills: none — markdown skill text only
+
+## Decision log
+- 2026-12-02 — minimum amont is 6.3.1, not 6.3.0: v6.3.0 was tagged but never published (its release guard refused over `greenharness.toml`). `tag-release` also gained a paragraph listing the version files the guard compares (`Cargo.toml`, `greenharness.toml`, a `## v<version>` heading), added after that failure.
+- 2026-12-02 — the Phase 2 dry run (a `tag-release` run in a temp repo with one fragment) was not run: the installed amont lacks `changelog` until 6.3.1 is installed. The verb itself is covered by amont's 14 integration tests. Phase 2 stays `active` until the first real `collect` release.

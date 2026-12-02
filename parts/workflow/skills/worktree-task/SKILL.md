@@ -597,7 +597,7 @@ below names one of them.
     the push, give the guide, and ask again.
 - **F8.** Any code change after F4 returns to F1. A rebase returns to F1
   only to run F2 again when its conflict resolution touched something beyond
-  `CHANGELOG.md`; the review follows the hook's answer at the push (F1). A
+  `CHANGELOG.md` and the note moved into `changes/`; the review follows the hook's answer at the push (F1). A
   user-visible change records its release note as a fragment, `amont
   changelog new` (amont 6.3.1 or later; a file under `changes/`), never as an
   edit under `## Unreleased`; a release collects the fragments.

@@ -28,13 +28,13 @@ Standing rule (see `~/.claude/CLAUDE.md` § Git hygiene): in repos where a `v*` 
    live session's branch bumps the version, or the person said to go on.
 
 0b. **Collect the release notes, when the repository keeps fragments** (a
-   `changes/` directory with `*.md` files at its root). Run it in the release
+   `changes/` directory at its root with a `*.md` file other than `README.md`). Run it in the release
    worktree, before the release commit, so the fragments fold into
    `CHANGELOG.md` and leave `changes/` in the same commit as the version bump:
    ```bash
    amont --version                       # 6.3.1 or later (6.3.0 was never published); else stop and name the upgrade
    amont changelog collect <version>     # add --dry-run first to read the plan
-   git add -A -- CHANGELOG.md changes
+   git add CHANGELOG.md changes
    ```
    It writes `## v<version>` below `## Unreleased` in merge order and deletes
    the fragments; it stages and commits nothing. A refusal (an empty
