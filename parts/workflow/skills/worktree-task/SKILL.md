@@ -825,28 +825,25 @@ If anything is in flight, say what it is and print no handoff line.
      backtick inside it.
    - It is what a fresh session needs to resume: for example
      `implement docs/plans/<file> in <repo>`.
-   - **In a programme it names one ticket that no other session holds.**
-     Run
-     `relais programme next --from <repo>:<programme> --claim`. It chooses
-     the first unheld ready ticket of this programme only, never one of
-     another programme, and reserves it for the next session.
-     - Exit 0: its stdout is `<repo> <programme> <ticket>` then a tab and the
-       ticket's name. The prompt is
-       `resume <repo> <programme> <ticket>: <gist>`, and nothing open-ended,
-       so the whole line reads
-       ``safe to /clear; next: `resume <repo> <programme> <ticket>: <gist>` ``.
-     - Exit 22: nothing is left for an agent in this programme. `next`
-       printed a `parked: …` line first on stdout (`parked: next due <date>`
-       or `parked: nothing due`). End with `safe to /clear; ` followed by
-       that line, for example `safe to /clear; parked: next due 2026-11-24`,
+   - **In a programme the role decides the line.** A session a driver
+     started is a ticket session: it reports to the driver (`DONE <PR>` or
+     `HELD <reason>`) and ends with no clear line. A session the person
+     started in the programme is the driver: it names the programme's drive,
+     never one ticket. Run
+     `relais programme next --from <repo>:<programme>`. It reserves nothing:
+     the driver's claim is the arbiter.
+     - Exit 0: its stdout is `<repo> <slug> drive`, a tab, then the ready
+       ticket ids. The prompt is `resume <repo> <slug> drive: <ids>`, and the
+       whole line reads
+       ``safe to /clear; next: `resume <repo> <slug> drive: <ids>` ``.
+     - Exit 22: nothing is startable in this programme. `next` printed a
+       `parked: …` line first on stdout (`parked: next due <date>` or
+       `parked: nothing due`). End with `safe to /clear; ` followed by that
+       line, for example `safe to /clear; parked: next due 2026-11-24`,
        instead of a `next:` line. The relay submits nothing on it. When it
        also printed `ready elsewhere: <repo>:<slug> (<n> ready)` lines, name
        those programmes for the person just above the parked line and start
        none of them: starting another programme is the person's call.
-     - Exit 1 with `stayed held for` on stderr: the programme's lock was
-       busy. Run the `next:` command it printed once more; if it is still
-       busy, write that command for the person and end with
-       `safe to /clear; parked: lock busy`.
      - Any other exit: say relais's stderr line, print no clear line, and
        never fall back to an open-ended prompt.
      - Without relais: name the map's own next ticket, or park. Never name
@@ -893,8 +890,8 @@ over.
    them is in flight. One `stopped:` line, before the clear line.
 6. **End the answer with the line**, as its last non-empty line. When the
    notice that asked for the handoff asks for an opening line for the
-   person, write that line first. Run no `relais programme next --claim`:
-   it picks the next unheld ticket, not this one. The prompt starts with
+   person, write that line first. Run no `relais programme next`:
+   it names the drive's ids, not this ticket. The prompt starts with
    the phase and the gist, since the countdown shows only its first 30
    characters:
    - **Outside a programme:**
