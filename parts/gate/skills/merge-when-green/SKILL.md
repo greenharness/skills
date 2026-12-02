@@ -18,6 +18,26 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    gh pr view <n> --repo <owner>/<repo> --json number,url,headRefName
    ```
 
+1a. **Read the project mode** (decisions ADR-0094, `ci.mode-decides-green`). A repository is in `rnd` when its `greengate.conf` (`amont.conf` only where that is absent) says `set mode rnd`; anything else, or no line, is `maintenance`. A PR is `rnd` only when its base branch's tip and its head both say so, so a PR that switches the mode is judged in `maintenance`. Read both with the snippet the greengate CI templates use, copied verbatim from `templates/ci/github/js.yaml` (greengate's tests keep the template copies identical):
+   ```bash
+   git -C <worktree> fetch -q origin
+   # >>> greengate project mode (keep every copy identical)
+   gg_mode() {
+     local f n
+     for f in greengate.conf amont.conf; do
+       if git cat-file -e "$1:$f" 2>/dev/null; then
+         n=$(git show "$1:$f" | tr -d '\r' | awk '{$1=$1} tolower($0) ~ /^set mode / {print tolower($0)}')
+         if [ "$n" = "set mode rnd" ]; then echo rnd; else echo maintenance; fi
+         return 0
+       fi
+     done
+     echo maintenance
+   }
+   # <<< greengate project mode
+   cd <worktree> && echo "base $(gg_mode origin/<base>) head $(gg_mode <head-sha>)"
+   ```
+   `maintenance`: steps 2 to 4 as written. `rnd`: the **R&D branch** below replaces steps 2 and 4.
+
 1b. **Docs-only exemption: no checks to wait for.** When the repository has no CI at all and the PR changes only documentation, there is nothing to poll: merge after step 3's read. Both must hold:
    - **No CI on the repository:** no workflow file under `.github/workflows/` or `.forgejo/workflows/`, and no Actions run recorded for any commit (`actions/tasks` is empty, or the forge has no workflows). A repository with a workflow file is not exempt, even if its runs are slow or have not started.
    - **Docs-only PR:** every changed file is under `docs/` or is a root `*.md`. Check with `git diff --name-only <base>...<head>` on the PR head, read as its own step. Any other path (code, tests, config, a workflow file) puts the PR back on the normal poll.
@@ -116,6 +136,26 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    instead. On any other exit, report relais's stderr line and print no clear
    line. Without relais, name the map's own next ticket or park; a next step
    that is the person's parks too.
+
+## R&D branch (`rnd` PRs only)
+
+An `rnd` PR runs no build or test in CI. One job verifies the push gate's signed note on the head and posts the commit status `greensummit/push-gate`; main runs the full suite after the merge and posts `greensummit/main-tests` (ADR-0094, `ci.red-rnd-main-is-fixed-forward`).
+
+- **Green** is the `greensummit/push-gate` status `success` on the head sha. Other checks on the PR do not decide. On GitHub read the newest one with `gh api repos/<owner>/<repo>/commits/<sha>/statuses --jq '[.[] | select(.context=="greensummit/push-gate")][0].state'`; on another forge, its statuses API, where a terminal state wins over `pending`. An agent's word, a local run or a missing status is never green.
+- **Missing**: wait as for a PR with no checks. Print `waiting for greensummit/push-gate on <short sha>` once, and again only when the state changes. Stop after 30 minutes with `TIMEOUT: greensummit/push-gate never posted on <short sha>` and the command to re-check; never merge on a timeout.
+- **`failure`**: red, as in step 5. Its description says what to do (usually `greengate land` again, which signs the note).
+- **Before the merge, read main.** Take main's latest `greensummit/main-tests` status (on `git rev-parse origin/<base>`). On `failure`, append its description as posted (normally `red main since <sha>: <test ids>`) to the repository's inbox as one line, and still merge: a red `rnd` main blocks nothing and nothing reverts it. Turn control characters into spaces, write once, and skip the write when the inbox already holds a line for that sha:
+  ```bash
+  d=$(git -C <worktree> rev-parse --path-format=absolute --git-common-dir) &&
+    inbox="$d/greenharness/inbox.md" && mkdir -p "${inbox%/*}" &&
+    s8=$(printf %s "${CLAUDE_CODE_SESSION_ID:-nosession}" | cut -c1-8) &&
+    line=$(printf %s "<description>" | tr '\000-\037\177' ' ') &&
+    sha=$(printf %s "$line" | sed -n 's/^red main since \([0-9a-f]*\):.*/\1/p') &&
+    if [ -n "$sha" ] && grep -qF "red main since $sha" "$inbox" 2>/dev/null; then echo "red main since $sha already filed"
+    else printf '%s %s %s\n' "$(date +%F)" "$s8" "$line" >> "$inbox" && echo "filed red main in inbox: $line"; fi
+  ```
+  The worktree-task handoff files that line as a follow-up ticket. No `greensummit/main-tests` yet (main's run still going) is not red: merge.
+- **Merge** as in step 4, once the status read as its own step is `success`.
 
 ## Another forge
 
