@@ -149,12 +149,12 @@ An `rnd` PR runs no build or test in CI. One job verifies the push gate's signed
   d=$(git -C <worktree> rev-parse --path-format=absolute --git-common-dir) &&
     inbox="$d/greenharness/inbox.md" && mkdir -p "${inbox%/*}" &&
     s8=$(printf %s "${CLAUDE_CODE_SESSION_ID:-nosession}" | cut -c1-8) &&
-    line=$(printf %s "<description>" | tr '\000-\037\177' ' ') &&
+    line=$(<read-description> | tr '\000-\037\177' ' ') &&
     sha=$(printf %s "$line" | sed -n 's/^red main since \([0-9a-f]*\):.*/\1/p') &&
     if [ -n "$sha" ] && grep -qF "red main since $sha" "$inbox" 2>/dev/null; then echo "red main since $sha already filed"
     else printf '%s %s %s\n' "$(date +%F)" "$s8" "$line" >> "$inbox" && echo "filed red main in inbox: $line"; fi
   ```
-  The worktree-task handoff files that line as a follow-up ticket. No `greensummit/main-tests` yet (main's run still going) is not red: merge.
+  `<read-description>` is the command that prints the status's description straight from the API, never the text pasted in: it is CI output holding test ids, and a `$(…)` or backtick in it would run. On GitHub: `gh api repos/<owner>/<repo>/commits/<main-sha>/statuses --jq '[.[] | select(.context=="greensummit/main-tests")][0].description'`. The worktree-task handoff files that line as a follow-up ticket. No `greensummit/main-tests` yet (main's run still going) is not red: merge.
 - **Merge** as in step 4, once the status read as its own step is `success`.
 
 ## Another forge
