@@ -65,6 +65,7 @@ in `merge-when-green` step 7 and in `tag-release` is rewritten the same way.
 
 ## Decision log
 - 2026-12-02 — tag-release carries the same one-ticket paragraph as merge-when-green; it is rewritten in the same commit, because the Answer says the skills carry no one-ticket rule. It was not named in the ticket's Look at.
+- 2026-12-02 — At the driver's request, Land the plan step 5 in `worktree-task` now says a driver-started ticket session skips the claim, because the driver already claimed the ticket under that session's id. It is the same handoff concern.
 - 2026-12-02 — Phase 2 observed: `scripts/check.sh` exit 0; `greengate slot run -- python3 -m unittest discover -s tests` 167 tests OK; `grep -rn -e '--claim' parts/` no match (exit 1); `next:` matches are the drive line in worktree-task, merge-when-green and tag-release, and the size-boundary and parked lines only. Driver and ticket-session behaviour is not run against a live relais: the skills change is text the driver reads, verified by reading.
 
 ## Full reviews (reference)

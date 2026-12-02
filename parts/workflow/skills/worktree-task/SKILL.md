@@ -187,6 +187,9 @@ The approved plan is the branch's FIRST commit, before any code.
    - A relais older than the board question sees only claims and `prog/`
      branches; a `could not ask greenbelay board` line means the same, and
      the claim still counts.
+   - A ticket session a driver started skips this step: the driver claimed
+     the ticket under this session's id before it started it. Claiming
+     again is not needed.
 6. **Commit it alone** (with its sidecar): `docs(plan): <slug>`.
 7. **Boundary 1.** When implementation does not start in this turn, run
    [Handoff](#handoff) now: the landed plan is the whole handoff.
