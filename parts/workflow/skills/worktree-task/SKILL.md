@@ -171,7 +171,9 @@ The approved plan is the branch's FIRST commit, before any code.
      name exists. Then, when `~/.claude/skills/plan-picture/check.py`
      exists, it must exit 0 on the landed plan.
 5. **Claim its ticket** before the commit, when the plan's front matter
-   has `ticket: <map-repo>:<programme>/<id>`. Run it from inside the task
+   has `ticket: <map-repo>:<programme>/<id>` and no driver started this
+   session (a driver claims the ticket under the session's id before it
+   starts the session, so a driver-started session skips this step). Run it from inside the task
    worktree, which is how relais knows the plan there is this session's own:
    ```bash
    relais programme claim <programme> <id> --dir <plan root>/<map-repo>/docs/programmes/<programme>
@@ -187,9 +189,6 @@ The approved plan is the branch's FIRST commit, before any code.
    - A relais older than the board question sees only claims and `prog/`
      branches; a `could not ask greenbelay board` line means the same, and
      the claim still counts.
-   - A ticket session a driver started skips this step: the driver claimed
-     the ticket under this session's id before it started it. Claiming
-     again is not needed.
 6. **Commit it alone** (with its sidecar): `docs(plan): <slug>`.
 7. **Boundary 1.** When implementation does not start in this turn, run
    [Handoff](#handoff) now: the landed plan is the whole handoff.

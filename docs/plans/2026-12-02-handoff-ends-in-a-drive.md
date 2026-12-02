@@ -54,6 +54,7 @@ in `merge-when-green` step 7 and in `tag-release` is rewritten the same way.
   programme bullet points to `worktree-task` Handoff. The one-ticket
   `next --claim` command and its exit-1 lock-busy branch go; the exit-22
   parked line stays.
+- `worktree-task` Land the plan step 5: a ticket session a driver started skips the claim; the driver claimed the ticket under that session's id.
 - The role comes from how the session started: a session started by a driver is a ticket session and reports only; a session the person started in the programme is the driver. The skill text states this before the bullet.
 - The programme bullets in `merge-when-green` and `tag-release` repeat the rule of `worktree-task` Handoff step 4, cross-referenced by name, so each copy reads alone.
 - No file in the skills repo names `--claim` as a live step afterwards.
