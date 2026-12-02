@@ -102,15 +102,16 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    end with that line, last. The backticks around the prompt are part of
    the line: the clear-relay plugin arms on nothing else, and a bare prompt
    fails silently. The prompt itself is one line with no backtick inside it.
-   In a programme the prompt names one ticket: run
-   `relais programme next --from <repo>:<programme> --claim` and end with
-   the whole line, wrapper included:
+   In a programme the role decides the line. A ticket session that a driver
+   started reports to it and ends with no clear line (see `worktree-task`
+   Handoff, step 4). A driver runs `relais programme next --from <repo>:<programme>`
+   and ends with the whole line, wrapper included, from the slug and ids it printed:
 
    ```
-   safe to /clear; next: `resume <repo> <programme> <ticket>: <gist>`
+   safe to /clear; next: `resume <repo> <slug> drive: <ids>`
    ```
 
-   On exit 22 it printed a
+   On exit 22 `next` printed a
    `parked: …` line: end with `safe to /clear; ` followed by that line
    instead. On any other exit, report relais's stderr line and print no clear
    line. Without relais, name the map's own next ticket or park; a next step
