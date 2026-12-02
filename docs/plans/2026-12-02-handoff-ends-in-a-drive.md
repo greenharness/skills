@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 plan-id: p-01M8V94MQHMWD2FTQWTZBTM810
 branch: prog/drive-only/t09-worktree-task-handoff-drive
 repos: [skills]
@@ -63,6 +63,13 @@ in `merge-when-green` step 7 and in `tag-release` is rewritten the same way.
 
 - [x] Phase 1 — rewrite the programme bullets: `parts/workflow/skills/worktree-task/SKILL.md`, `parts/gate/skills/merge-when-green/SKILL.md`, `parts/gate/skills/tag-release/SKILL.md`; one commit
 - [x] Phase 2 — verify: `scripts/check.sh` exits 0; `grep -rn -e '--claim' parts/` prints no live step (before: merge-when-green:106, tag-release:144, worktree-task:830 and :896); `grep -rn 'next:' parts/` shows the drive line and the size-boundary resume line only; record both outputs in the Decision log: `parts/workflow/skills/worktree-task/SKILL.md`
+
+## Implementation review
+
+- opus round 1 (tree fddb05c1): approve-with-changes; 3 fixed (order, cross-reference, log).
+- opus delta (tree 3aa27d2d): approve-with-changes; 1 fixed (verb).
+- opus delta (tree e0ea5029): approve-with-changes; 2 fixed (Behaviour bullet, condition up front).
+- opus delta (tree f99843b6): approve; no new findings. Tokens about 22k + 19k + 21k + 17k.
 
 ## Decision log
 - 2026-12-02 — tag-release carries the same one-ticket paragraph as merge-when-green; it is rewritten in the same commit, because the Answer says the skills carry no one-ticket rule. It was not named in the ticket's Look at.
