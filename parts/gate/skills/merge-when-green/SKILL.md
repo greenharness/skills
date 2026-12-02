@@ -18,7 +18,7 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    gh pr view <n> --repo <owner>/<repo> --json number,url,headRefName
    ```
 
-1a. **Read the project mode** (decisions ADR-0094, `ci.mode-decides-green`). A repository is in `rnd` when its `greengate.conf` (`amont.conf` only where that is absent) says `set mode rnd`; anything else, or no line, is `maintenance`. A PR is `rnd` only when its base branch's tip and its head both say so, so a PR that switches the mode is judged in `maintenance`. Read both with the snippet the greengate CI templates use, copied verbatim from `templates/ci/github/js.yaml` (greengate's tests keep the template copies identical):
+1a. **Read the project mode** (`ci.mode-decides-green`). A repository is in `rnd` when its `greengate.conf` (`amont.conf` only where that is absent) says `set mode rnd`; anything else, or no line, is `maintenance`. A PR is `rnd` only when its base branch's tip and its head both say so, so a PR that switches the mode is judged in `maintenance`. Read both with the snippet the greengate CI templates use, copied verbatim from `templates/ci/github/js.yaml` (greengate's tests keep the template copies identical):
    ```bash
    git -C <worktree> fetch -q origin
    # >>> greengate project mode (keep every copy identical)
@@ -139,7 +139,7 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
 
 ## R&D branch (`rnd` PRs only)
 
-An `rnd` PR runs no build or test in CI. One job verifies the push gate's signed note on the head and posts the commit status `greensummit/push-gate`; main runs the full suite after the merge and posts `greensummit/main-tests` (ADR-0094, `ci.red-rnd-main-is-fixed-forward`).
+An `rnd` PR runs no build or test in CI. One job verifies the push gate's signed note on the head and posts the commit status `greensummit/push-gate`; main runs the full suite after the merge and posts `greensummit/main-tests` (`ci.red-rnd-main-is-fixed-forward`).
 
 - **Green** is the `greensummit/push-gate` status `success` on the head sha. Other checks on the PR do not decide. On GitHub read the newest one with `gh api repos/<owner>/<repo>/commits/<sha>/statuses --jq '[.[] | select(.context=="greensummit/push-gate")][0].state'`; on another forge, its statuses API, where a terminal state wins over `pending`. An agent's word, a local run or a missing status is never green.
 - **Missing**: wait as for a PR with no checks. Print `waiting for greensummit/push-gate on <short sha>` once, and again only when the state changes. Stop after 30 minutes with `TIMEOUT: greensummit/push-gate never posted on <short sha>` and the command to re-check; never merge on a timeout.
