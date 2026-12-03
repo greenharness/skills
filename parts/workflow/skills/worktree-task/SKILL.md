@@ -120,7 +120,9 @@ The approved plan is the branch's FIRST commit, before any code.
    task identity. **programme-run case**: a ticket agent started
    by a programme driver calls no ExitPlanMode and asks nothing. Its plan is
    the file it wrote and ran the `plan-review` skill on, in its own
-   transcript; the person's approval of the programme is the approval. That
+   transcript; the person's approval of the programme, recorded as its
+   map's `status = "approved"` (a `standing` follow-ups map runs the same
+   way), is the approval. That
    file is already `docs/plans/<date>-<slug>.md` in the worktree: step 3 is
    done (`greenbelay plan-panel` wrote its `plan-id`), and step 4 compares
    `greenbelay plan-sha --short` of that file, front matter and all, with
@@ -789,6 +791,9 @@ If anything is in flight, say what it is and print no handoff line.
      `## Look at` and `## Answer looks like`, and `due` from `due=`. It
      goes in the plan's programme map, or else in this repository's
      `docs/programmes/follow-ups/` (write its `map.md` on first use).
+     That `map.md` begins with three front matter lines: `+++`,
+     `status = "standing"`, `+++`. An existing one without front matter
+     gets the same three lines when you file into it.
    - Number the ticket after a fetch: `git fetch origin -q`, then take the
      highest `<letters><digits>` id among the tickets on `origin/main` in
      that directory, and add 1. Never number from the local tree: another
