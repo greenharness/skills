@@ -122,7 +122,7 @@ The approved plan is the branch's FIRST commit, before any code.
    the file it wrote and ran the `plan-review` skill on, in its own
    transcript; the person's approval of the programme, recorded as its
    map's `status = "approved"` (a `standing` follow-ups map runs the same
-   way), is the approval. That
+   way, and so does a map with no front matter), is the approval. That
    file is already `docs/plans/<date>-<slug>.md` in the worktree: step 3 is
    done (`greenbelay plan-panel` wrote its `plan-id`), and step 4 compares
    `greenbelay plan-sha --short` of that file, front matter and all, with
