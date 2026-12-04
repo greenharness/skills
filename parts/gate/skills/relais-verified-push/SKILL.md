@@ -64,6 +64,16 @@ these four steps in order, from the repository the branch lives in.
    anything else. Exit 1 is refused. Exit 3 is unreachable (nothing
    pushed) or unverified (the push was accepted but could not be read
    back): run the `git ls-remote` that land prints before landing again.
+   Exit 5 is `answer-needed` (greengate 6.9 or later; `amont` is its alias): a blocking
+   `test-selected` asks which tests cover the change, and nothing was
+   pushed. Answer in `.greengate/test-selection.md` as the `## Answer`
+   section of `.greengate/test-selection-request.md` says: the tests the
+   selection missed, or `none` only when it covers the change. Then run
+   the same `amont land` again (`--tag` kept, as its last stderr line
+   says), bare. Never land
+   again before answering: it exits 5 again. A second 5 after an answer
+   gets one fix from the rewritten request; a third holds the work for
+   the person.
    After a `git push`:
    `git ls-remote origin refs/heads/<branch>`, and compare the sha it
    reports to `git log --oneline -1 <branch>`; only a match is a push
