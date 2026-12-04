@@ -448,7 +448,15 @@ below names one of them.
   1 is refused (a gate failed before the push, or the push was refused;
   nothing was pushed). 3 is unreachable (nothing pushed) or unverified (the push
   was accepted but could not be read back): run the `git ls-remote` that
-  land prints before landing again. The push guards judge a land as they
+  land prints before landing again. 5 is `answer-needed` (greengate 6.9 or
+  later): a blocking `test-selected` asks which tests cover the change, and
+  nothing was pushed. Answer in `.greengate/test-selection.md` as the
+  `## Answer` section of `.greengate/test-selection-request.md` says: the
+  tests the selection missed, or `none` only when it covers the change.
+  Then run the land that land's last stderr line names (`--tag` kept), bare
+  and never through `tail`. Never land again before answering: it exits 5
+  again. A second 5 after an answer gets one fix from the rewritten
+  request; a third holds the work for the person. The push guards judge a land as they
   judge a `git push`, but only in that shape; any other shape is held
   under deny. Where amont or greenbelay is missing, or `amont --version`
   is below 1.54 (the guards would not
