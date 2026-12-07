@@ -474,16 +474,15 @@ below names one of them.
   load in 3b, compares every existing screen against the base, puts the
   guide, the screenshots, the comparison and a one-line text summary of the
   differences in the PR body, and pushes as in F6. The hook passes the push
-  when the branch's plan names its open ticket (`ticket:`) of an approved
-  or standing map, and journals `programme`. It asks nothing and holds
+  when the branch's plan names its open ticket (`ticket:`) of an approved,
+  standing or legacy (no status block) map, and journals `programme`. It asks nothing and holds
   nothing for a preview; a hold the hook still prints names its cause and
   fix on stderr (a map still `proposed`, a closed ticket, a ticket whose
   `repos` omits this repository): fix that, never ask.
   0. **Planned evidence**. A programme ticket takes the programme pass
      above instead; this step is for a plan the person approved through
      ExitPlanMode.
-     If the plan approved through ExitPlanMode (or, in a programme run, the
-     ticket agent's reviewed plan from step 1) has, in its body, a
+     If the plan approved through ExitPlanMode has, in its body, a
      `## Preview` section whose first non-empty line starts with
      `evidence:`, do steps 1–3 (server, screenshots, guide; not 3b),
      compare every existing screen against the base, and put the
@@ -497,7 +496,8 @@ below names one of them.
      touches screens drawn from a picked mockup.
   1. Dependencies are already there from the Start bootstrap; re-run that
      step only if the rebase in F1 changed the lockfile. Start the dev
-     server on a free port and keep it up until the person answers.
+     server on a free port and keep it up until the person answers (on a
+     programme ticket, until the push).
   2. **Screenshots.** Take `before.jpg` from `origin/main`'s build or from a
      step taken earlier, and `after.jpg` from this commit, at the same route
      and state. Put them in `~/.claude/greenbelay/attestations/<sha>/`,
