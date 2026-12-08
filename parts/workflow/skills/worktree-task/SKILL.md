@@ -469,13 +469,20 @@ below names one of them.
   user interface). The person works
   on several projects at once and will not remember where this one stood.
   **Never ask for an approval without a guide.** A programme ticket agent
-  has no person to ask: its UI change takes the step 0 path, and with
-  no `evidence:` preview, the ticket is held (the driver lists it in its
-  summary). Every step 0 branch below that would ask the person holds the
-  ticket too.
-  0. **Planned evidence**.
-     If the plan approved through ExitPlanMode (or, in a programme run, the
-     ticket agent's reviewed plan from step 1) has, in its body, a
+  has no person to ask, and needs none: the person's approval of
+  the programme covers its tickets' previews. It runs steps 1–3 and the cold
+  load in 3b, compares every existing screen against the base, puts the
+  guide, the screenshots, the comparison and a one-line text summary of the
+  differences in the PR body, and pushes as in F6. The hook passes the push
+  when the branch's plan names its open ticket (`ticket:`) of an approved,
+  standing or legacy (no status block) map, and journals `programme`. It asks nothing and holds
+  nothing for a preview; a hold the hook still prints names its cause and
+  fix on stderr (a map still `proposed`, a closed ticket, a ticket whose
+  `repos` omits this repository): fix that, never ask.
+  0. **Planned evidence**. A programme ticket takes the programme pass
+     above instead; this step is for a plan the person approved through
+     ExitPlanMode.
+     If the plan approved through ExitPlanMode has, in its body, a
      `## Preview` section whose first non-empty line starts with
      `evidence:`, do steps 1–3 (server, screenshots, guide; not 3b),
      compare every existing screen against the base, and put the
@@ -489,7 +496,8 @@ below names one of them.
      touches screens drawn from a picked mockup.
   1. Dependencies are already there from the Start bootstrap; re-run that
      step only if the rebase in F1 changed the lockfile. Start the dev
-     server on a free port and keep it up until the person answers.
+     server on a free port and keep it up until the person answers (on a
+     programme ticket, until the push).
   2. **Screenshots.** Take `before.jpg` from `origin/main`'s build or from a
      step taken earlier, and `after.jpg` from this commit, at the same route
      and state. Put them in `~/.claude/greenbelay/attestations/<sha>/`,
@@ -539,6 +547,11 @@ below names one of them.
        gives. Never a code change (it returns to F1, and a committed
        auto-login ships an auth bypass), and never a session token in the
        URL, the guide or the PR body. Two rounds at most.
+     - **On a programme ticket**, a wall that stays after two rounds asks
+       nothing and takes none of the branches below: record what the cold
+       load showed in the guide and the PR. A login the agent cannot provide
+       is the secret hold (the ticket is held, and the driver lists it); an
+       ordinary defect returns to F1.
      - **Still a wall after two rounds, or a fix that needs code:** ask the
        person one unmarked question: the preview needs a login the agent
        cannot provide, with what the cold load showed. Options: `I'll sign in
