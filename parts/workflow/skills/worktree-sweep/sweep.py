@@ -237,6 +237,10 @@ class Repo:
     name: str = ""
     base: str = "main"
     has_vtags: bool = False
+    # `git config sweep.shipsOnMerge true` in the primary: the repo's v* tags
+    # are history, not its release channel (a corpus vendored at HEAD), so a
+    # merged PR is released.
+    ships_on_merge: bool = False
     worktrees: list[Worktree] = field(default_factory=list)
     # Per-repo, once-only work shared by every worktree's classification.
     # None = not attempted yet; the lock keeps 4 workers from racing it.
@@ -337,6 +341,8 @@ def discover(roots, max_depth=3, keep_empty=False) -> list[Repo]:
             repo.base = ref.rsplit("/", 1)[-1]
         ok_t, tags = git(primary, "tag", "-l", "v*")
         repo.has_vtags = ok_t and bool(tags.strip())
+        ok_s, ships = git(primary, "config", "--bool", "sweep.shipsOnMerge")
+        repo.ships_on_merge = ok_s and ships.strip() == "true"
 
         cur = {}
         entries = []
@@ -835,6 +841,10 @@ def classify(wt: Worktree, repo: Repo):
         # gate there would mean nothing is ever swept. Merge is the release.
         wt.verdict = SWEEP
         wt.reason = f"PR #{pr.get('number')} merged (repo has no release tags)"
+        return
+    if repo.ships_on_merge:
+        wt.verdict = SWEEP
+        wt.reason = f"PR #{pr.get('number')} merged (repo ships on merge: sweep.shipsOnMerge)"
         return
 
     if not sha:

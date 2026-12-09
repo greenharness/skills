@@ -151,6 +151,11 @@ until a tag contains the merge commit. A repo with zero `v*` tags ships on merge
 merge counts as released. Without that carve-out its worktrees would never
 be sweepable.
 
+A repo whose old `v*` tags are history rather than its release channel (a
+corpus consumers vendor at HEAD, such as `decisions`) opts out of the gate
+with `git -C <primary> config sweep.shipsOnMerge true`: a merged PR then
+counts as released, whatever its tags.
+
 ## amont push rehearsal leftovers
 
 amont checks the pushed tip out at `$TMPDIR/amont-push-<pid>-<16 hex>`
