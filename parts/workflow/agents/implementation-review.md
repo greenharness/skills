@@ -18,7 +18,10 @@ the hook will check against the push), `Round 1.` or `Delta.`, the
 `greenbelay review-brief` built (inline,
 or its path to read in full), and this contract. In a repository with no
 `.adr.yaml` there is no RULES line and the brief says it has no decided code
-rules: that is not a defect. Read the plan at the path the brief
+rules: that is not a defect. In a repository with a feature map
+(`features/`), the brief carries a `# Features for the changed paths` block
+right after its header lines, on a Delta too: read it before the plan, and
+class every changed path as its lead says. Read the plan at the path the brief
 names first, then the diff the brief carries (or the files its stat names,
 when the diff was too large to inline). Open at most 10 more files or
 1,500 lines: the files the diff touches, then their tests.
@@ -67,7 +70,7 @@ Every finding needs evidence: a `file:line` in the diff, or a line of the
 plan. A finding without one is a question, and belongs under "Would still
 check by hand".
 
-## Output (at most 350 words, not counting the `Candidates:` block)
+## Output (at most 350 words, not counting the `Candidates:` and drift lines)
 
 The first line is the verdict, exactly as below, because the hook reads it.
 
@@ -79,7 +82,19 @@ Would still check by hand: <one to three things a person should look at that a d
 Candidates:
 <id or its first 12 hex> violation: <the finding, as in Findings>
 <id or its first 12 hex> fine: <one clause quoted from that rule's body>
+Drift: <n> findings, <k> root decisions
+drift | <class> | <authority: ADR id, plan path or feature id> | <feature id or path> | <reason>
 ```
+
+The drift lines are owed whenever the brief carries the features block, a
+degraded (`unverifiable`) one included, and on a Delta too: the `Drift:` line
+with your counts in digits, then one `drift |` line per finding, grouped by
+the root decision that settles it. `Drift: 0 findings, 0 root decisions` is
+the line only when every changed path is aligned. Each reason is one line, at
+most 100 characters, with no `|`. On a Delta the drift lines still class the
+whole branch, findings the Delta left unchanged included: they are the one
+exception to answering only what changed. The push check holds a review in a
+repository with a feature map whose result has no `Drift:` line.
 
 The `Candidates:` block rules on every id the prompt's CANDIDATES block
 lists, and only those: `violation:` when the line breaks the rule (and the
