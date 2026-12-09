@@ -550,6 +550,22 @@ class ClassifyForge(Base):
         self.assertEqual(wt.verdict, sweep.SWEEP)
         self.assertEqual(wt.release, "v1.3.0")
 
+    def test_merged_pr_sweeps_untagged_when_repo_ships_on_merge(self):
+        wt = sweep.Worktree(path=self.wt_path, primary=self.repo.path, branch="feat", head="h")
+        self.repo.has_vtags = True
+        self.repo.ships_on_merge = True
+        pr = {"state": "MERGED", "number": 8, "merge_sha": "abc123", "base": self.repo.base}
+
+        def fake_git(_repo, *args, **_kw):
+            # no tag contains the merge: without the switch this holds
+            return (True, "") if args[0] == "tag" else (True, "")
+        with mock.patch.object(sweep, "local_gates", return_value=True), \
+                mock.patch.object(sweep, "lookup_pr", return_value=pr), \
+                mock.patch.object(sweep, "git", side_effect=fake_git):
+            sweep.classify(wt, self.repo)
+        self.assertEqual(wt.verdict, sweep.SWEEP)
+        self.assertIn("ships on merge", wt.reason)
+
     def test_gates_share_one_snapshot(self):
         table = make_table(make_proc(1, 0, "launchd"))
         wts = []
