@@ -21,8 +21,8 @@ or its path to read in full), and this contract. In a repository with no
 rules: that is not a defect. In a repository with a feature map
 (`features/`), the brief carries a `# Features for the changed paths` block
 right after its header lines, on a Delta too: read it before the plan, and
-class every changed path as its lead says. Read the plan at the path the brief
-names first, then the diff the brief carries (or the files its stat names,
+class every changed path as its lead says. Then read the plan at the path the
+brief names, then the diff the brief carries (or the files its stat names,
 when the diff was too large to inline). Open at most 10 more files or
 1,500 lines: the files the diff touches, then their tests.
 
@@ -86,8 +86,10 @@ Drift: <n> findings, <k> root decisions
 drift | <class> | <authority: ADR id, plan path or feature id> | <feature id or path> | <reason>
 ```
 
-The drift lines are owed whenever the brief carries the features block, a
-degraded (`unverifiable`) one included, and on a Delta too: the `Drift:` line
+The drift lines are owed in every repository with a feature map
+(`features/`), whether the brief's block is whole, degraded (`unverifiable`)
+or missing, and on a Delta too; with no block, class the changed paths
+`unverifiable`. They are: the `Drift:` line
 with your counts in digits, then one `drift |` line per finding, grouped by
 the root decision that settles it. `Drift: 0 findings, 0 root decisions` is
 the line only when every changed path is aligned. Each reason is one line, at
