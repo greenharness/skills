@@ -554,7 +554,6 @@ class ClassifyForge(Base):
         wt = sweep.Worktree(path=self.wt_path, primary=self.repo.path, branch="feat", head="h")
         self.repo.has_vtags = True
         self.repo.ships_on_merge = True
-        self.addCleanup(setattr, self.repo, "ships_on_merge", False)
         pr = {"state": "MERGED", "number": 8, "merge_sha": "abc123", "base": self.repo.base}
 
         def fake_git(_repo, *args, **_kw):

@@ -341,7 +341,7 @@ def discover(roots, max_depth=3, keep_empty=False) -> list[Repo]:
             repo.base = ref.rsplit("/", 1)[-1]
         ok_t, tags = git(primary, "tag", "-l", "v*")
         repo.has_vtags = ok_t and bool(tags.strip())
-        ok_s, ships = git(primary, "config", "--bool", "sweep.shipsOnMerge")
+        ok_s, ships = git(primary, "config", "--local", "--bool", "sweep.shipsOnMerge")
         repo.ships_on_merge = ok_s and ships.strip() == "true"
 
         cur = {}
