@@ -722,14 +722,18 @@ def read_board(primary: Path):
 
 def live_claim(wt: "Worktree", fresh: bool = False) -> str:
     """'<ticket> / <session>' when the worktree's ticket has a live claim, else ''.
-    fresh=True bypasses the per-repo cache (the re-check right before removal)."""
+    fresh=True bypasses the per-repo cache (the re-check right before removal).
+    An unreadable board is cached as {} for the pass, so it is tried and
+    reported once per repo."""
     with _board_lock:
         owners = None if fresh else _board_cache.get(wt.primary)
         if owners is None:
             owners, cause = read_board(wt.primary)
             if owners is None:
-                log(f"claim check unavailable: {wt.primary.name}: {cause}")
-                return ""
+                msg = f"claim check unavailable: {wt.primary.name}: {cause}"
+                log(msg)
+                print(msg, file=sys.stderr)
+                owners = {}
             if not fresh:
                 _board_cache[wt.primary] = owners
     owner = owners.get(wt.path.resolve())

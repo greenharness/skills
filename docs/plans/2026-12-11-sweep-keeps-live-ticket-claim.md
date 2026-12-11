@@ -38,7 +38,7 @@ session that is about to reuse it (host-slot-admission t42, 2026-12-11).
   and matches each worktree by real path. An `owner` with `state == "live"`
   gives HOLD `ticket claim live: <name> / <session>`. Any other state, no owner,
   or no board (greenbelay missing, non-zero, bad JSON) leaves the verdict to the
-  later gates: absence of claim data never blocks and never sweeps by itself. Each `board` call has a 10 s timeout (to be measured). When the board is unreadable the sweep prints one `claim check unavailable: <cause>` line per repo, so a skipped gate is visible.
+  later gates: absence of claim data never blocks and never sweeps by itself. Each `board` call has a 30 s timeout (measured: a call takes about 5 s). When the board is unreadable the sweep prints one `claim check unavailable: <cause>` line per repo, so a skipped gate is visible.
 - The board is the one reader of relais claims and their liveness, so the sweep
   follows what `greenbelay board` prints as `owner:`.
 - `remove()` re-checks the claim right before removal, as it does for sessions. It calls `greenbelay board` afresh and bypasses the per-repo cache, because the race is between classify and remove. A live owner aborts the removal with HOLD.
