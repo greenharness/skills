@@ -42,6 +42,12 @@ repository. A deleted subdirectory inside a checkout that exists is never an
 orphan. A process whose directory is gone but whose ownership is unknown is
 printed as `ORPHAN-UNOWNED pid <pid> <comm> <cwd>` and left running.
 
+A worktree whose ticket holds a live relais claim is HOLD (`ticket claim live:
+<ticket> / <session>`), read from `greenbelay board --repo <name> --json`'s
+`owner` (state `live`) and looked at again, uncached, right before the
+removal. A board that cannot be read is logged (`claim check unavailable`) and
+leaves the verdict to the other gates.
+
 Right before each removal the sweep looks again: if a Claude session has its
 working directory inside the worktree the verdict becomes HOLD (`a live
 session works here`), and a removal whose check cannot be evaluated is
