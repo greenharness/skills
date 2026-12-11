@@ -687,6 +687,57 @@ def owns_toplevel(wt: Worktree) -> bool:
     return ok and bool(top) and _real(top) == _real(wt.path)
 
 
+# A worktree whose ticket holds a live relais claim is kept. `greenbelay board`
+# is the reader of relais's claims and their liveness; the sweep asks it (one
+# call per repo, cached for the classify pass) and matches worktrees by path. A
+# board that cannot be read never blocks and never sweeps by itself: it is
+# logged once per repo and the other gates decide.
+BOARD_TIMEOUT = 30
+_board_cache: dict[Path, dict[Path, dict]] = {}
+_board_lock = threading.Lock()
+
+
+def read_board(primary: Path):
+    """{real worktree path: owner dict} for the repo, or (None, cause)."""
+    greenbelay = shutil.which("greenbelay")
+    if greenbelay is None:
+        return None, "greenbelay not on PATH"
+    err: list[str] = []
+    ok, out = run([greenbelay, "board", "--repo", primary.name, "--json"],
+                  timeout=BOARD_TIMEOUT, stderr_sink=err)
+    if not ok:
+        return None, (err[-1] if err and err[-1] else "board failed or timed out")[:200]
+    try:
+        data = json.loads(out)
+        owners = {}
+        for repo in data:
+            if Path(repo.get("path", "")).resolve() != primary.resolve():
+                continue
+            for w in repo.get("worktrees", []):
+                owners[Path(w["path"]).resolve()] = w.get("owner")
+        return owners, ""
+    except (ValueError, TypeError, KeyError, AttributeError, OSError):
+        return None, "unreadable board output"
+
+
+def live_claim(wt: "Worktree", fresh: bool = False) -> str:
+    """'<ticket> / <session>' when the worktree's ticket has a live claim, else ''.
+    fresh=True bypasses the per-repo cache (the re-check right before removal)."""
+    with _board_lock:
+        owners = None if fresh else _board_cache.get(wt.primary)
+        if owners is None:
+            owners, cause = read_board(wt.primary)
+            if owners is None:
+                log(f"claim check unavailable: {wt.primary.name}: {cause}")
+                return ""
+            if not fresh:
+                _board_cache[wt.primary] = owners
+    owner = owners.get(wt.path.resolve())
+    if owner and owner.get("state") == "live":
+        return f"{owner.get('name') or 'ticket'} / {owner.get('session') or '?'}"
+    return ""
+
+
 def local_gates(wt: Worktree, repo: Repo) -> bool:
     """Cheap, offline gates. Returns True only if still a candidate."""
     cwd = START_CWD
@@ -721,6 +772,11 @@ def local_gates(wt: Worktree, repo: Repo) -> bool:
     table, why = session_verdict(audit_snapshot(), wt.path)
     if table is None:
         wt.verdict, wt.reason = (HOLD if why.startswith("a live") else UNKNOWN), why
+        return False
+
+    claim = live_claim(wt)
+    if claim:
+        wt.verdict, wt.reason = HOLD, f"ticket claim live: {claim}"
         return False
 
     if not owns_toplevel(wt):
@@ -1586,6 +1642,12 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
     if table is None:
         wt.verdict, wt.reason = (HOLD if why.startswith("a live") else UNKNOWN), why
         return False, why
+
+    # Same for a ticket claim taken since classify: never from the cache.
+    claim = live_claim(wt, fresh=True)
+    if claim:
+        wt.verdict, wt.reason = HOLD, f"ticket claim live: {claim}"
+        return False, wt.reason
 
     if not owns_toplevel(wt):
         wt.verdict, wt.reason = UNKNOWN, NOT_OWN_TOPLEVEL

@@ -265,6 +265,10 @@ class RemoveFlow(Base):
         (self.path / ".git").write_text("gitdir: elsewhere\n")
         self.wt = sweep.Worktree(path=self.path, primary=self.primary, branch="b", head="h")
         self.events = []
+        # No ticket claim: the board is not the subject of these tests.
+        no_claim = mock.patch.object(sweep, "live_claim", return_value="")
+        no_claim.start()
+        self.addCleanup(no_claim.stop)
 
         def fake_run(args, **_kwargs):
             if "--show-toplevel" in args:
