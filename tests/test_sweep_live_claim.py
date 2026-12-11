@@ -1,4 +1,7 @@
 """A worktree whose ticket claim is live is kept, by classify and by remove."""
+import io
+import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -90,12 +93,11 @@ class ReadBoard(unittest.TestCase):
     def setUp(self):
         self.primary = Path(tempfile.mkdtemp()).resolve() / "r"
         self.primary.mkdir()
-        self.addCleanup(lambda: __import__("shutil").rmtree(self.primary.parent, ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(self.primary.parent, ignore_errors=True))
         self.wt = self.primary.parent / "r-wt"
         self.wt.mkdir()
 
     def board(self, repo_path, owner_obj):
-        import json
         return json.dumps([{"repo": "r", "path": str(repo_path), "worktrees": [
             {"path": str(self.wt), "branch": "b", "owner": owner_obj}]}])
 
@@ -120,7 +122,6 @@ class ReadBoard(unittest.TestCase):
         self.assertEqual((owners, cause), (None, "greenbelay not on PATH"))
 
     def test_unavailable_is_reported_once_per_repo(self):
-        import io
         sweep._board_cache.clear()
         wt = sweep.Worktree(path=self.wt, primary=self.primary, branch="b", head="h")
         with mock.patch.object(sweep, "read_board", return_value=(None, "boom")) as rb, \

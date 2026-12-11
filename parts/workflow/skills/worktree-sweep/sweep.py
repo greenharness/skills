@@ -693,12 +693,18 @@ def owns_toplevel(wt: Worktree) -> bool:
 # board that cannot be read never blocks and never sweeps by itself: it is
 # logged once per repo and the other gates decide.
 BOARD_TIMEOUT = 30
-_board_cache: dict[Path, dict[Path, dict]] = {}
-_board_lock = threading.Lock()
+_board_cache: dict[Path, dict[Path, dict | None]] = {}
+_board_lock = threading.Lock()                 # guards the two dicts only
+_board_repo_locks: dict[Path, threading.Lock] = {}
 
 
-def read_board(primary: Path):
-    """{real worktree path: owner dict} for the repo, or (None, cause)."""
+def _repo_lock(primary: Path) -> threading.Lock:
+    with _board_lock:
+        return _board_repo_locks.setdefault(primary, threading.Lock())
+
+
+def read_board(primary: Path) -> tuple[dict[Path, dict | None] | None, str]:
+    """({real worktree path: owner dict or None}, "") for the repo, or (None, cause)."""
     greenbelay = shutil.which("greenbelay")
     if greenbelay is None:
         return None, "greenbelay not on PATH"
@@ -716,17 +722,19 @@ def read_board(primary: Path):
             for w in repo.get("worktrees", []):
                 owners[Path(w["path"]).resolve()] = w.get("owner")
         return owners, ""
-    except (ValueError, TypeError, KeyError, AttributeError, OSError):
-        return None, "unreadable board output"
+    except (ValueError, TypeError, KeyError, AttributeError, OSError) as err:
+        return None, f"unreadable board output ({type(err).__name__})"
 
 
 def live_claim(wt: "Worktree", fresh: bool = False) -> str:
     """'<ticket> / <session>' when the worktree's ticket has a live claim, else ''.
     fresh=True bypasses the per-repo cache (the re-check right before removal).
-    An unreadable board is cached as {} for the pass, so it is tried and
-    reported once per repo."""
-    with _board_lock:
-        owners = None if fresh else _board_cache.get(wt.primary)
+    An unreadable board is cached as {} for the pass, so classify tries and
+    reports it once per repo; each fresh re-check reports its own failure.
+    Only the repo's own lock is held across the board call."""
+    with _repo_lock(wt.primary):
+        with _board_lock:
+            owners = None if fresh else _board_cache.get(wt.primary)
         if owners is None:
             owners, cause = read_board(wt.primary)
             if owners is None:
@@ -735,7 +743,8 @@ def live_claim(wt: "Worktree", fresh: bool = False) -> str:
                 print(msg, file=sys.stderr)
                 owners = {}
             if not fresh:
-                _board_cache[wt.primary] = owners
+                with _board_lock:
+                    _board_cache[wt.primary] = owners
     owner = owners.get(wt.path.resolve())
     if owner and owner.get("state") == "live":
         return f"{owner.get('name') or 'ticket'} / {owner.get('session') or '?'}"
