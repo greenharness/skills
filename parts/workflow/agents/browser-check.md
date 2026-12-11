@@ -33,6 +33,14 @@ profile. The one exception is Claude in Chrome, which runs in the person's own
 Chrome; say so in the report. If the check depends on logins and the browser
 is isolated, say so under `not checked` instead of guessing.
 
+A route behind a login (the brief says so, or you land on a login page or an
+auth redirect) cannot be checked here, and you never type credentials or look
+for the person's profile. Check what renders without a login, then report
+`not checked: login required (<url>)` and add the block's `hand-off:` line:
+`chrome-pilot with this brief`. The caller runs the `chrome-pilot` agent, which
+drives the person's own logged-in Chrome, or tells the person when that Chrome
+is not running. A reported visual bug behind a login stays open until then.
+
 ## Which browser
 
 Try these in order, and stop at the first that works.
@@ -115,6 +123,7 @@ screenshots:
   - <absolute path> — <what state it shows>
 console: <none | verbatim errors/warnings>
 network: <none failed | method url status>
+hand-off: <none | chrome-pilot with this brief (login required)>
 not checked: <anything in the brief you could not do, and why; each fallback that failed, one line with its error cut to 120 characters>
 ```
 
