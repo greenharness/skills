@@ -3,7 +3,9 @@
 # when a forked skill lost the notice its licence requires.
 #
 #   scripts/check.sh            the source tree
-#   scripts/check.sh <dir>      an unpacked release, the same way
+#   scripts/check.sh <dir>      an unpacked release, the same way (scan only)
+#
+# On the source tree it also compiles sweep.py and runs tests/*.py, as CI does.
 #
 # A line that must name a pattern for a generic reason ends with
 # `check: allow (<why>)`.
@@ -37,4 +39,13 @@ for d in interface interface-review accessibility layout writing motion-design d
         rc=1
     fi
 done
+
+# The source tree also runs the Python tests CI runs; a release has no tests.
+if [ "$#" -eq 0 ]; then
+    command -v python3 >/dev/null 2>&1 || { echo "check: python3 is missing" >&2; exit 2; }
+    echo "check: py_compile sweep.py"
+    python3 -m py_compile "$root/parts/workflow/skills/worktree-sweep/sweep.py" || rc=1
+    echo "check: unittest tests/"
+    python3 -m unittest discover -s "$root/tests" || rc=1
+fi
 exit "$rc"
