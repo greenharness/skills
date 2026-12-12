@@ -11,9 +11,10 @@
 # one-line gap: a tool that is absent, older or failing never drops one.
 #
 # Every harness tool is read only through its own published query
-# (harness.cross-tool-reads), each with its `schema` checked. The one host
-# store read is the session transcript the retro skill reads: it is read only
-# when its own `version` field is there, and yields no fact otherwise.
+# (harness.cross-tool-reads), each with its `schema` checked. Two reads are not
+# a query: the session transcript the retro skill reads (a host store, read only
+# when its own `version` field is there, else no fact) and greenbelay's rulings
+# directory (versioned `greenspotter.ruling/1`, allowed by ADR-0088).
 #
 # `claude -p` is given the skill's body as the prompt, not `/retro`: the skill
 # is person-invoked (disable-model-invocation), so the model cannot load it.
@@ -425,6 +426,7 @@ candidate_rulings() {
     printf 'greenspotter is not installed: no ruling counts.\n'
     return
   fi
+  # holds-until: greenbelay publishes a contract for its rulings directory (a follow-up)
   set -- "$config_dir"/greenbelay/rulings/*.jsonl
   if [ ! -e "$1" ]; then
     printf 'No ruling file under greenbelay/rulings: no ruling counts.\n'
