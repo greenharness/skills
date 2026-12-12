@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: fix/retro-weekly-linux-install
 repos: [skills]
 adrs: [ADR-0107]
@@ -56,13 +56,21 @@ Follow-up: amend ADR-0107 in the decisions repository (the programme's closing s
 
 ## Phases
 
-- [ ] Phase 1 — the no-op install: `tools/retro-weekly/retro-weekly`, `tests/test_retro_weekly.py`, `README.md`
+- [x] Phase 1 — the no-op install: `tools/retro-weekly/retro-weekly`, `tests/test_retro_weekly.py`, `README.md`
+
+## Implementation review
+
+- implementation-review (opus): round 1 approve-with-changes (unticked phase, unrecorded verification, uninstall test, help line: fixed); Delta approve (low: the `uninstall` help line still says "remove the job"; deliberate, text only).
+- code-review backend and lang:python (sonnet): approve-with-changes in round 1 (test assertions: fixed); both approve in the Delta.
 
 ## Verification
 
-- `RETRO_OS=Linux retro-weekly install` → exit 0, one stderr line, no plist; `status` → `{"state":"present","scheduled":false}` (tests assert both, plus the real-`uname` path); the retro tests and `./scripts/check.sh` pass on macOS and, in CI, on Ubuntu.
-- `grh install workflow --yes` on a Linux host or container → exit 0 (recorded in the grh PR if a container is at hand; CI covers the script side).
-- After the release, `grh install workflow --yes` on this machine still
-  writes the plist (recorded in the grh PR).
+- `RETRO_OS=Linux retro-weekly install` → exit 0, one stderr line ("no scheduler on this
+  OS"), no plist written; `status` → `{"state":"present","scheduled":false}`; `uninstall`
+  leaves a plist in the agents directory alone (tests assert each, plus the real-`uname`
+  path through a stub). 43 retro tests pass; `./scripts/check.sh` exits 0 (observed).
+  CI runs the suite on macOS and Ubuntu.
+- Pending, recorded in the grh PR: `grh install workflow --yes` on this machine still
+  writes the plist; on Linux it is expected to exit 0 (no container was at hand).
 
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=ab65b2afb98d -->
