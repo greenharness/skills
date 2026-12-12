@@ -3,9 +3,10 @@
 # and the sections read from the harness tools' published queries.
 #
 #   retro-weekly [run]     write ~/.claude/retro/YYYY-MM-DD.md (the default)
-#   retro-weekly install   write the Monday 08:57 launchd job (macOS only)
+#   retro-weekly install   write the Monday 08:57 launchd job (macOS; elsewhere a no-op)
 #   retro-weekly uninstall remove the job
-#   retro-weekly status    {"state":"present|absent|partial"}
+#   retro-weekly status    {"state":"present|absent|partial"}; off macOS the
+#                          state is "present" with "scheduled":false
 #
 # The report's first line is `candidates: N`. Every section has content or a
 # one-line gap: a tool that is absent, older or failing never drops one.
@@ -107,8 +108,10 @@ loaded() {
 
 cmd_install() {
   if [ "${RETRO_OS:-$(uname -s)}" != Darwin ]; then
-    echo "retro-weekly: the schedule is a launchd job: macOS only, nothing written" >&2
-    exit 1
+    # grh runs this as the workflow part's install: failing here would fail
+    # `grh install` of the whole part on Linux. The tool stays usable by hand.
+    echo "retro-weekly: no scheduler on this OS (launchd is macOS only): nothing written; run \`retro-weekly run\` yourself" >&2
+    exit 0
   fi
   mkdir -p "$agent_dir" "$retro_dir" || exit 1
   tmp="$plist_file.tmp.$$"
@@ -135,7 +138,10 @@ cmd_uninstall() {
 }
 
 cmd_status() {
-  if [ ! -f "$plist_file" ]; then
+  if [ "${RETRO_OS:-$(uname -s)}" != Darwin ]; then
+    # Nothing to schedule: the tool is in place, there is no job to be missing.
+    printf '{"state":"present","scheduled":false}\n'
+  elif [ ! -f "$plist_file" ]; then
     printf '{"state":"absent"}\n'
   elif ! prog=$(sed -n 's|^ *<string>\(/[^<]*\)</string>$|\1|p' "$plist_file" | sed -n 1p) || [ ! -x "$prog" ]; then
     # The job points at a program that is gone: it would fire into nothing.
@@ -169,7 +175,7 @@ usage: retro-weekly [run|install|uninstall|status]
   run        write the report (default): \$RETRO_DIR or ~/.claude/retro/<date>.md
   install    write and load the Monday 08:57 launchd job (macOS only)
   uninstall  unload and remove the job
-  status     {"state":"present|absent|partial"}
+  status     {"state":"present|absent|partial"} ("scheduled":false off macOS)
 variables: RETRO_DIR (report directory), RETRO_SKILL (the retro SKILL.md),
   CLAUDE_CONFIG_DIR (default ~/.claude)
 USAGE
