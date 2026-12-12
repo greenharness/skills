@@ -111,6 +111,21 @@ class ReadBoard(unittest.TestCase):
         self.assertEqual(cause, "")
         self.assertEqual(owners[self.wt]["state"], "live")
 
+    def test_a_row_without_a_path_does_not_hide_the_others(self):
+        out = json.dumps([{"repo": "r", "path": str(self.primary), "worktrees": [
+            {"path": None, "branch": "kb-vision:feat/x", "owner": None},
+            {"path": str(self.wt), "branch": "b", "owner": owner("live")}]}])
+        owners, cause = self.read(out)
+        self.assertEqual(cause, "")
+        self.assertEqual(owners[self.wt]["state"], "live")
+
+    def test_push_snapshots_of_amont_and_greengate_are_recognised(self):
+        for name in ("amont-push-62685-5e8e0026e30ef6e7", "greengate-push-62685-5e8e0026e30ef6e7"):
+            m = sweep.AMONT_PUSH_RE.match(name)
+            self.assertIsNotNone(m, name)
+            self.assertEqual(m.group(1), "62685")
+        self.assertIsNone(sweep.AMONT_PUSH_RE.match("other-push-62685-5e8e0026e30ef6e7"))
+
     def test_another_repo_path_is_ignored(self):
         owners, _ = self.read(self.board(self.primary.parent / "other", owner("live")))
         self.assertEqual(owners, {})

@@ -550,8 +550,9 @@ def lookup_pr(repo: Repo, branch: str):
 # $TMPDIR/amont-push-<pid>-<16 hex> (`worktree add --detach`, pushed_tree.rs)
 # and removes it on Drop. One still registered means that process died before
 # Drop -- or is alive right now: two seen 2026-10-07 had vanished minutes later,
-# rehearsals in flight. So the owning pid must be dead.
-AMONT_PUSH_RE = re.compile(r"^amont-push-(\d+)-[0-9a-f]{16}$")
+# rehearsals in flight. So the owning pid must be dead. greengate, which took
+# the push gate over from amont, names the same snapshot greengate-push-*.
+AMONT_PUSH_RE = re.compile(r"^(?:amont|greengate)-push-(\d+)-[0-9a-f]{16}$")
 
 # relais checks a run's candidate out under its own state directory
 # (<state>/worktrees/<run>/task, <state>/verify/<run>/verify-base) and owns
@@ -723,6 +724,11 @@ def read_board(primary: Path) -> tuple[dict[Path, dict | None] | None, str]:
             if Path(repo.get("path", "")).resolve() != primary.resolve():
                 continue
             for w in repo.get("worktrees", []):
+                # A branch with no worktree (another repo's branch, a remote
+                # one) comes with no path: skip the row, not the whole board,
+                # or one such row turns the claim check off for the repo.
+                if not isinstance(w, dict) or not isinstance(w.get("path"), str):
+                    continue
                 owners[Path(w["path"]).resolve()] = w.get("owner")
         return owners, ""
     except (ValueError, TypeError, KeyError, AttributeError, OSError) as err:
