@@ -44,36 +44,36 @@ def stub(path, body):
     path.chmod(0o755)
 
 
-def js(value):
-    return "cat <<'EOF_JSON'\n" + json.dumps(value) + "\nEOF_JSON\n"
+def js(payload):
+    return "cat <<'EOF_JSON'\n" + json.dumps(payload) + "\nEOF_JSON\n"
 
 
 class Retro(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.home = self.tmp / "home"
-        self.cfg = self.home / ".claude"
-        self.out = self.tmp / "out"
-        self.stubs = self.tmp / "stubs"
-        self.core = self.tmp / "core"
-        for d in (self.home, self.cfg, self.stubs, self.core):
-            d.mkdir(parents=True, exist_ok=True)
+        self.sandbox = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.sandbox, True)
+        self.home = self.sandbox / "home"
+        self.claude_dir = self.home / ".claude"
+        self.out = self.sandbox / "out"
+        self.stubs = self.sandbox / "stubs"
+        self.core = self.sandbox / "core"
+        for directory in (self.home, self.claude_dir, self.stubs, self.core):
+            directory.mkdir(parents=True, exist_ok=True)
         for name in CORE:
             found = shutil.which(name)
             if found:
                 (self.core / name).symlink_to(found)
-        skill = self.cfg / "skills/retro"
+        skill = self.claude_dir / "skills/retro"
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text("---\nname: retro\n---\nRETRO BODY\n")
-        self.claude_calls = self.tmp / "claude-calls"
+        self.claude_calls = self.sandbox / "claude-calls"
 
     def transcript(self, name="aaaa1111", first=GOOD_VERSION):
-        proj = self.cfg / "projects/proj"
+        proj = self.claude_dir / "projects/proj"
         proj.mkdir(parents=True, exist_ok=True)
-        t = proj / f"{name}.jsonl"
-        t.write_text(first + '{"type":"user"}\n')
-        return t
+        session_file = proj / f"{name}.jsonl"
+        session_file.write_text(first + '{"type":"user"}\n')
+        return session_file
 
     def tools(self, flagged=None, harness_check=1, reviewed=None, stats=STATS,
               runs=RUNS, learn=LEARN, claude=True, ruling=True):
@@ -86,8 +86,8 @@ class Retro(unittest.TestCase):
         if learn is not None:
             stub(self.stubs / "greenspotter", f"printf '%s' '{learn}'\n")
         if ruling:
-            (self.cfg / "greenbelay/rulings").mkdir(parents=True, exist_ok=True)
-            (self.cfg / "greenbelay/rulings/a.jsonl").write_text("{}\n")
+            (self.claude_dir / "greenbelay/rulings").mkdir(parents=True, exist_ok=True)
+            (self.claude_dir / "greenbelay/rulings/a.jsonl").write_text("{}\n")
         if claude:
             stub(self.stubs / "claude", (
                 f"echo called >> '{self.claude_calls}'\n"
@@ -110,7 +110,7 @@ class Retro(unittest.TestCase):
             "HOME": str(self.home),
             "PATH": f"{self.stubs}:{self.core}",
             "RETRO_DIR": str(self.out),
-            "RETRO_AGENT_DIR": str(self.tmp / "agents"),
+            "RETRO_AGENT_DIR": str(self.sandbox / "agents"),
             "RETRO_NO_LAUNCHCTL": "1",
         }
         env.update(extra)
@@ -129,11 +129,11 @@ class Retro(unittest.TestCase):
         self.assertEqual(len(files), 1)
         return files[0].read_text()
 
-    def flagged_doc(self, t, **over):
+    def flagged_doc(self, session_file, **over):
         doc = {
             "schema": 1, "days": 7, "covered_since": "2026-12-01", "complete": True,
             "sessions": [{"session": "aaaa1111", "deny": 2, "advise": 1, "total": 3,
-                          "transcript": str(t) if t else None}],
+                          "transcript": str(session_file) if session_file else None}],
         }
         doc.update(over)
         return doc
@@ -141,8 +141,8 @@ class Retro(unittest.TestCase):
 
 class Sections(Retro):
     def test_every_section_in_order_with_content(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t), reviewed={"schema": 1, "models": ["a", "b"]})
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file), reviewed={"schema": 1, "models": ["a", "b"]})
         text = self.report()
         self.assertTrue(text.startswith("candidates: 2\n"))
         heads = re.findall(r"^## .*$", text, re.M)
@@ -155,15 +155,15 @@ class Sections(Retro):
         self.assertIn("total_cost_usd: 0.5", text)
 
     def test_a_session_has_the_flagged_query_not_the_journal(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t))
-        (self.cfg / "greenbelay").mkdir(exist_ok=True)
-        (self.cfg / "greenbelay/journal.log").write_text("F 1 x deny y bbbb2222\n")
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
+        (self.claude_dir / "greenbelay").mkdir(exist_ok=True)
+        (self.claude_dir / "greenbelay/journal.log").write_text("F 1 x deny y bbbb2222\n")
         self.assertNotIn("bbbb2222", self.report())
 
     def test_partial_counts_are_printed_not_hidden(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t, complete=False, covered_since="2026-12-11"))
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file, complete=False, covered_since="2026-12-11"))
         self.assertIn("Session counts are partial: they start 2026-12-11.", self.report())
 
     def test_no_tool_gives_each_section_its_gap_line(self):
@@ -177,8 +177,8 @@ class Sections(Retro):
         self.assertIn("greenbelay is not installed: no flagged sessions.", text)
 
     def test_a_query_with_an_unknown_schema_is_a_gap(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t, schema=2), stats={"schema": 7, "plans": []})
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file, schema=2), stats={"schema": 7, "plans": []})
         text = self.report()
         self.assertIn("greenbelay flagged-sessions gave no schema 1", text)
         self.assertIn("greenbelay gave no plan-review stats --time schema 1", text)
@@ -194,13 +194,13 @@ class Sections(Retro):
         self.assertIn("greenbelay flagged-sessions failed (exit 1): `journal unreadable`", text)
 
     def test_relais_absent_or_older_blanks_only_its_column(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t), runs=None)
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file), runs=None)
         self.assertIn("relais is not installed: relais h is blank.", self.report())
 
     def test_greenspotter_failure_names_exit_and_stderr(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t), learn="")
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file), learn="")
         stub(self.stubs / "greenspotter", "echo boom >&2; exit 3\n")
         self.assertIn("greenspotter learn failed (exit 3): `boom`", self.report())
 
@@ -215,36 +215,36 @@ class Sections(Retro):
 
 class Transcript(Retro):
     def test_no_version_field_yields_no_fact(self):
-        t = self.transcript(first='{"type":"user","sessionId":"s1"}\n')
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript(first='{"type":"user","sessionId":"s1"}\n')
+        self.tools(flagged=self.flagged_doc(session_file))
         text = self.report()
         self.assertIn("carries no `version` field this reads, so it yields no fact", text)
         self.assertFalse(self.claude_calls.exists())
 
     def test_an_unreadable_transcript_yields_no_fact(self):
-        t = self.transcript(first="not json at all\n")
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript(first="not json at all\n")
+        self.tools(flagged=self.flagged_doc(session_file))
         self.assertIn("yields no fact", self.report())
         self.assertFalse(self.claude_calls.exists())
 
     def test_a_version_that_is_not_a_release_number_is_unknown(self):
-        t = self.transcript(first='{"version":"next"}\n')
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript(first='{"version":"next"}\n')
+        self.tools(flagged=self.flagged_doc(session_file))
         self.assertIn("yields no fact", self.report())
 
     def test_a_readable_transcript_is_reviewed(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
         self.report()
         self.assertTrue(self.claude_calls.exists())
 
     def test_a_missing_transcript_path_is_skipped(self):
-        self.tools(flagged=self.flagged_doc(self.cfg / "projects/none.jsonl"))
+        self.tools(flagged=self.flagged_doc(self.claude_dir / "projects/none.jsonl"))
         self.assertIn("No session flagged", self.report())
 
     def test_a_failed_claude_run_is_a_failed_line_not_a_dropped_section(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
         stub(self.stubs / "claude", "echo oops >&2; exit 4\n")
         text = self.report()
         self.assertIn("## Session aaaa1111", text)
@@ -253,35 +253,35 @@ class Transcript(Retro):
 
 class Edges(Retro):
     def test_claude_exit_0_with_is_error_is_a_failed_line(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
         stub(self.stubs / "claude", js({"is_error": True, "subtype": "error_max_budget_usd", "result": "spent"}))
         text = self.report()
         self.assertIn("Failed: exit 0", text)
         self.assertIn("error_max_budget_usd", text)
 
     def test_one_reviewed_model_adds_no_revisit_line(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t), reviewed={"schema": 1, "models": ["a"]})
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file), reviewed={"schema": 1, "models": ["a"]})
         self.assertNotIn("Harness reviewed on", self.report())
 
     def test_an_older_greenbelay_has_no_reviewed_query(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t), reviewed=None)
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file), reviewed=None)
         text = self.report()
         self.assertNotIn("Harness reviewed on", text)
         self.assertIn("## Time to done", text)
 
     def test_relais_exit_2_blanks_its_column_only(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
         stub(self.stubs / "relais", "exit 2\n")
         self.assertIn("relais is older than 0.62.0", self.report())
 
     def test_a_missing_skill_is_a_skipped_line(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t))
-        (self.cfg / "skills/retro/SKILL.md").unlink()
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
+        (self.claude_dir / "skills/retro/SKILL.md").unlink()
         text = self.report()
         self.assertIn("Skipped: the retro skill is not installed", text)
         self.assertFalse(self.claude_calls.exists())
@@ -305,8 +305,8 @@ class Limits(Retro):
     def many(self, count):
         rows = []
         for n in range(count):
-            t = self.transcript(name=f"sess{n}000")
-            rows.append({"session": f"sess{n}000", "deny": 1, "advise": 0, "total": 1, "transcript": str(t)})
+            session_file = self.transcript(name=f"sess{n}000")
+            rows.append({"session": f"sess{n}000", "deny": 1, "advise": 0, "total": 1, "transcript": str(session_file)})
         return rows
 
     def test_at_most_three_sessions_are_reviewed(self):
@@ -315,37 +315,36 @@ class Limits(Retro):
         self.assertEqual(self.claude_calls.read_text().count("called"), 3)
 
     def test_an_oversize_transcript_is_skipped_unread(self):
-        t = self.transcript()
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
         done = self.run_script(RETRO_MAX_BYTES="10")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("Skipped: over the 10-byte limit.", next(self.out.glob("*.md")).read_text())
         self.assertFalse(self.claude_calls.exists())
 
     def test_the_retro_dirs_own_runs_are_not_reviewed(self):
-        own = self.cfg / "projects" / str(self.out).replace("/", "-").replace(".", "-")
+        own = self.claude_dir / "projects" / str(self.out).replace("/", "-").replace(".", "-")
         own.mkdir(parents=True)
-        t = own / "aaaa1111.jsonl"
-        t.write_text(GOOD_VERSION)
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = own / "aaaa1111.jsonl"
+        session_file.write_text(GOOD_VERSION)
+        self.tools(flagged=self.flagged_doc(session_file))
         self.report()
         self.assertFalse(self.claude_calls.exists())
 
     def test_a_huge_first_record_does_not_hide_a_later_version(self):
-        t = self.transcript(first='{"pad":"' + "x" * 200000 + '"}\n' + GOOD_VERSION)
-        self.tools(flagged=self.flagged_doc(t))
+        session_file = self.transcript(first='{"pad":"' + "x" * 200000 + '"}\n' + GOOD_VERSION)
+        self.tools(flagged=self.flagged_doc(session_file))
         self.report()
         self.assertTrue(self.claude_calls.exists())
 
     def test_a_failed_write_leaves_no_temp_file(self):
         self.tools(flagged=self.flagged_doc(None))
-        self.out.mkdir()
-        self.out.chmod(0o500)
-        self.addCleanup(self.out.chmod, 0o700)
-        if os.access(self.out, os.W_OK):
-            self.skipTest("running as a user who can write anywhere")
-        self.run_script()
-        self.assertEqual([p.name for p in self.out.iterdir()], [])
+        # The temp file is written, then the rename fails.
+        stub(self.stubs / "mv", "exit 1\n")
+        done = self.run_script()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("cannot write", done.stderr)
+        self.assertEqual([entry.name for entry in self.out.iterdir()], [])
 
 
 class Arguments(Retro):
@@ -353,13 +352,13 @@ class Arguments(Retro):
         for args in (["run", "--bogus"], ["install", "extra"]):
             done = self.run_script(*args, RETRO_OS="Darwin")
             self.assertEqual(done.returncode, 2, args)
-        self.assertFalse((self.tmp / "agents").exists())
+        self.assertFalse((self.sandbox / "agents").exists())
 
     def test_help_after_a_subcommand_runs_nothing(self):
         done = self.run_script("install", "--help", RETRO_OS="Darwin")
         self.assertEqual(done.returncode, 0)
         self.assertIn("usage: retro-weekly", done.stdout)
-        self.assertFalse((self.tmp / "agents").exists())
+        self.assertFalse((self.sandbox / "agents").exists())
 
 
 class Launchctl(Retro):
@@ -386,7 +385,7 @@ class Launchctl(Retro):
 
     def test_status_is_partial_when_the_program_is_gone(self):
         self.run_script("install", RETRO_OS="Darwin")
-        plist = self.tmp / "agents/com.greenharness.retro-weekly.plist"
+        plist = self.sandbox / "agents/com.greenharness.retro-weekly.plist"
         plist.write_text(plist.read_text().replace(str(SCRIPT), "/nonexistent/retro-weekly"))
         self.assertEqual(json.loads(self.run_script("status").stdout), {"state": "partial"})
 
@@ -395,7 +394,7 @@ class Job(Retro):
     def test_the_plist_text(self):
         done = self.run_script("install", RETRO_OS="Darwin")
         self.assertEqual(done.returncode, 0, done.stderr)
-        plist = (self.tmp / "agents/com.greenharness.retro-weekly.plist").read_text()
+        plist = (self.sandbox / "agents/com.greenharness.retro-weekly.plist").read_text()
         self.assertIn("<string>com.greenharness.retro-weekly</string>", plist)
         self.assertIn(f"<string>{SCRIPT}</string>", plist)
         self.assertIn("<string>run</string>", plist)
@@ -414,7 +413,7 @@ class Job(Retro):
     def test_install_on_linux_exits_1_and_writes_nothing(self):
         done = self.run_script("install", RETRO_OS="Linux")
         self.assertEqual(done.returncode, 1)
-        self.assertFalse((self.tmp / "agents").exists())
+        self.assertFalse((self.sandbox / "agents").exists())
 
     def test_an_unknown_subcommand_is_usage(self):
         self.assertEqual(self.run_script("nope").returncode, 2)
