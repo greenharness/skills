@@ -22,14 +22,29 @@ jobs:
           tar --sort=name --owner=0 --group=0 --numeric-owner \
             --mtime='2026-01-01 00:00:00Z' -czf "dist/$name.tar.gz" \
             --transform "s,^,$name/," parts LICENSE README.md
+          # The weekly retro, the workflow part's tool: one tarball per
+          # target, named as grh fetches a tool (<bin>-<version>-<target>).
+          # The script is portable, so every target holds the same bytes.
+          for target in aarch64-apple-darwin x86_64-apple-darwin \
+            aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
+            tar --sort=name --owner=0 --group=0 --numeric-owner \
+              --mtime='2026-01-01 00:00:00Z' -czf \
+              "dist/retro-weekly-$ver-$target.tar.gz" \
+              -C tools/retro-weekly retro-weekly
+          done
           (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
           cat dist/SHA256SUMS
       # The same check over what actually ships, README and LICENSE included.
       - name: Check the tarball
         run: |
           mkdir -p unpacked
-          tar -xzf dist/*.tar.gz -C unpacked
+          tar -xzf "dist/greenharness-skills-${GITHUB_REF_NAME#v}.tar.gz" -C unpacked
           ./scripts/check.sh unpacked/*
+          # grh extracts the file named for the tool and runs it as is.
+          for t in dist/retro-weekly-*.tar.gz; do
+            [ "$(tar -tzf "$t")" = retro-weekly ] || { echo "$t: members are not exactly retro-weekly" >&2; exit 1; }
+            case "$(tar -tvzf "$t")" in -rwx*) ;; *) echo "$t: retro-weekly is not executable" >&2; exit 1 ;; esac
+          done
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/*.tar.gz

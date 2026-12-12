@@ -1,0 +1,491 @@
+#!/bin/sh
+# The weekly retro: the retro skill run on the week's most-flagged sessions,
+# and the sections read from the harness tools' published queries.
+#
+#   retro-weekly [run]     write ~/.claude/retro/YYYY-MM-DD.md (the default)
+#   retro-weekly install   write the Monday 08:57 launchd job (macOS only)
+#   retro-weekly uninstall remove the job
+#   retro-weekly status    {"state":"present|absent|partial"}
+#
+# The report's first line is `candidates: N`. Every section has content or a
+# one-line gap: a tool that is absent, older or failing never drops one.
+#
+# Every harness tool is read only through its own published query
+# (harness.cross-tool-reads), each with its `schema` checked. Two reads are not
+# a query: the session transcript the retro skill reads (a host store, read only
+# when its own `version` field is there, else no fact) and greenbelay's rulings
+# directory (versioned `greenspotter.ruling/1`, allowed by ADR-0088).
+#
+# `claude -p` is given the skill's body as the prompt, not `/retro`: the skill
+# is person-invoked (disable-model-invocation), so the model cannot load it.
+# Read-only even when the person's settings default to bypass mode:
+# --permission-mode default plus --disallowedTools.
+
+set -u
+
+LABEL=com.greenharness.retro-weekly
+
+# launchd's environment does not carry ~/.local/bin, where `claude` installs.
+PATH="$HOME/.local/bin:$PATH"
+export PATH
+
+config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+retro_dir="${RETRO_DIR:-$config_dir/retro}"
+skill="${RETRO_SKILL:-$config_dir/skills/retro/SKILL.md}"
+agent_dir="${RETRO_AGENT_DIR:-$HOME/Library/LaunchAgents}"
+max_sessions=3
+max_bytes="${RETRO_MAX_BYTES:-104857600}" # 100 MB; a 61 MB transcript cost under $1 read by jq windows
+budget_usd=1
+tools='Read,Grep,Glob,Bash(jq:*),Bash(grep:*),Bash(greenbelay mine:*),Bash(sort:*),Bash(uniq:*),Bash(head:*),Bash(wc:*)'
+
+# The date n days ago, on BSD and GNU date alike.
+days_ago() {
+  date -v-"$1"d +%F 2>/dev/null || date -d "$1 days ago" +%F
+}
+
+# ---- the job ---------------------------------------------------------------
+
+self_path() {
+  case "$0" in
+    /*) printf '%s\n' "$0" ;;
+    *) printf '%s/%s\n' "$(cd "$(dirname "$0")" && pwd)" "$(basename "$0")" ;;
+  esac
+}
+
+xml() {
+  printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
+}
+
+# The plist as text: label, schedule, program path. Reads $1 = program path.
+render_plist() {
+  prog=$(xml "$1")
+  out=$(xml "$retro_dir")
+  path=$(xml "$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin")
+  cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$prog</string>
+    <string>run</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>$path</string>
+    <key>RETRO_DIR</key>
+    <string>$out</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>1</integer>
+    <key>Hour</key>
+    <integer>8</integer>
+    <key>Minute</key>
+    <integer>57</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>$out/launchd.out</string>
+  <key>StandardErrorPath</key>
+  <string>$out/launchd.err</string>
+</dict>
+</plist>
+PLIST
+}
+
+plist_file="$agent_dir/$LABEL.plist"
+
+loaded() {
+  [ -n "${RETRO_NO_LAUNCHCTL:-}" ] && return 0
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1
+}
+
+cmd_install() {
+  if [ "${RETRO_OS:-$(uname -s)}" != Darwin ]; then
+    echo "retro-weekly: the schedule is a launchd job: macOS only, nothing written" >&2
+    exit 1
+  fi
+  mkdir -p "$agent_dir" "$retro_dir" || exit 1
+  tmp="$plist_file.tmp.$$"
+  render_plist "$(self_path)" >"$tmp" && mv "$tmp" "$plist_file" || {
+    rm -f "$tmp"
+    echo "retro-weekly: cannot write $plist_file" >&2
+    exit 1
+  }
+  if [ -z "${RETRO_NO_LAUNCHCTL:-}" ]; then
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$plist_file" || {
+      echo "retro-weekly: wrote $plist_file but launchctl could not load it" >&2
+      exit 1
+    }
+  fi
+  echo "retro-weekly: installed $plist_file (Mondays 08:57)" >&2
+}
+
+cmd_uninstall() {
+  if [ -z "${RETRO_NO_LAUNCHCTL:-}" ] && [ "${RETRO_OS:-$(uname -s)}" = Darwin ]; then
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+  fi
+  rm -f "$plist_file"
+}
+
+cmd_status() {
+  if [ ! -f "$plist_file" ]; then
+    printf '{"state":"absent"}\n'
+  elif ! prog=$(sed -n 's|^ *<string>\(/[^<]*\)</string>$|\1|p' "$plist_file" | sed -n 1p) || [ ! -x "$prog" ]; then
+    # The job points at a program that is gone: it would fire into nothing.
+    printf '{"state":"partial"}\n'
+  elif loaded; then
+    printf '{"state":"present"}\n'
+  else
+    printf '{"state":"partial"}\n'
+  fi
+}
+
+# Nothing follows a subcommand: a stray flag is a usage error, never a run.
+if [ "$#" -gt 1 ]; then
+  case "$2" in
+    -h | --help) set -- --help ;;
+    *)
+      echo "retro-weekly: unexpected argument '$2'" >&2
+      echo "usage: retro-weekly [run|install|uninstall|status]" >&2
+      exit 2
+      ;;
+  esac
+fi
+case "${1:-run}" in
+  install) cmd_install; exit 0 ;;
+  uninstall) cmd_uninstall; exit 0 ;;
+  status) cmd_status; exit 0 ;;
+  run) ;;
+  -h | --help | help)
+    cat <<USAGE
+usage: retro-weekly [run|install|uninstall|status]
+  run        write the report (default): \$RETRO_DIR or ~/.claude/retro/<date>.md
+  install    write and load the Monday 08:57 launchd job (macOS only)
+  uninstall  unload and remove the job
+  status     {"state":"present|absent|partial"}
+variables: RETRO_DIR (report directory), RETRO_SKILL (the retro SKILL.md),
+  CLAUDE_CONFIG_DIR (default ~/.claude)
+USAGE
+    exit 0
+    ;;
+  *)
+    echo "usage: retro-weekly [run|install|uninstall|status]" >&2
+    exit 2
+    ;;
+esac
+
+# ---- the report ------------------------------------------------------------
+
+mkdir -p "$retro_dir" || exit 1
+cd "$retro_dir" || exit 1
+
+today=$(date +%F)
+report="$retro_dir/$today.md"
+work=$(mktemp -d) || exit 1
+claude_pid=''
+stop_claude() {
+  if [ -n "$claude_pid" ]; then
+    kill "$claude_pid" 2>/dev/null
+    # Reaped before the work directory goes, so nothing writes into it after.
+    wait "$claude_pid" 2>/dev/null
+  fi
+  return 0
+}
+trap 'stop_claude; rm -rf "$work" "$report.tmp.$$"' EXIT
+trap 'stop_claude; exit 130' INT
+trap 'stop_claude; exit 143' TERM HUP
+sections="$work/sections"
+: >"$sections"
+bt='`'
+
+# This batch's own Claude runs are recorded under the slug of its cwd; a run
+# that tripped a hook must not be picked up as a session to review.
+own_slug=$(printf '%s' "$retro_dir" | tr '/.' '--')
+
+notify() {
+  osascript -e "display notification \"$1\" with title \"retro\"" >/dev/null 2>&1 || true
+}
+
+# The last stderr line of a failed tool, in a code span.
+last_err() {
+  printf '%s%s%s' "$bt" "$(tail -n 1 "$work/err" | tr -d "$bt")" "$bt"
+}
+
+# The transcript's own format field: one of its first records carries the
+# Claude Code `version` as a dotted number. Anything else is not read.
+transcript_readable() {
+  # Each record on its own: a cut or broken line drops out, it does not fail the read.
+  head -n 50 "$1" 2>/dev/null | cut -c1-65536 | jq -R -e 'try (fromjson | (.version? // null) | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+"))) catch empty' >/dev/null 2>&1
+}
+
+# ---- sessions ---------------------------------------------------------------
+
+total=0
+reviewed=0
+sessions_gap=''
+
+review_sessions() {
+  if ! command -v jq >/dev/null 2>&1; then
+    sessions_gap='jq is not installed: no flagged sessions.'
+    return
+  fi
+  if ! command -v greenbelay >/dev/null 2>&1; then
+    sessions_gap='greenbelay is not installed: no flagged sessions.'
+    return
+  fi
+  greenbelay flagged-sessions --days 7 --json >"$work/fs.json" 2>"$work/err"
+  rc=$?
+  if [ "$rc" -eq 2 ]; then
+    sessions_gap='greenbelay has no flagged-sessions query: no flagged sessions.'
+    return
+  elif [ "$rc" -ne 0 ]; then
+    sessions_gap="greenbelay flagged-sessions failed (exit $rc): $(last_err)"
+    return
+  elif [ "$(jq -r '.schema' "$work/fs.json" 2>/dev/null)" != 1 ]; then
+    sessions_gap='greenbelay flagged-sessions gave no schema 1: no flagged sessions.'
+    return
+  fi
+  if [ "$(jq -r '.complete' "$work/fs.json" 2>/dev/null)" != true ]; then
+    sessions_gap="Session counts are partial: they start $(jq -r '.covered_since // "at an unknown day"' "$work/fs.json")."
+  fi
+  jq -r '.sessions[] | [.session, (.transcript // "")] | @tsv' "$work/fs.json" >"$work/rows" 2>/dev/null
+  tab=$(printf '\t')
+  # fd 3 carries the rows: nothing a session's `claude` reads can eat them.
+  while IFS=$tab read -r id transcript <&3; do
+    [ "$reviewed" -ge "$max_sessions" ] && break
+    [ -n "$id" ] || continue
+    if [ -z "$transcript" ] || [ ! -f "$transcript" ]; then
+      continue
+    fi
+    case "$transcript" in
+      */"$own_slug"/*) continue ;;
+    esac
+    reviewed=$((reviewed + 1))
+    bytes=$(wc -c <"$transcript" | tr -d ' ')
+    printf "\n## Session %s\n\n\`%s\` (%s bytes)\n\n" "$id" "$transcript" "$bytes" >>"$sections"
+    if [ "$bytes" -gt "$max_bytes" ]; then
+      printf 'Skipped: over the %s-byte limit.\n' "$max_bytes" >>"$sections"
+      continue
+    fi
+    if ! transcript_readable "$transcript"; then
+      printf 'Skipped: the transcript carries no `version` field this reads, so it yields no fact.\n' >>"$sections"
+      continue
+    fi
+    if [ ! -f "$skill" ]; then
+      printf 'Skipped: the retro skill is not installed at %s.\n' "$skill" >>"$sections"
+      continue
+    fi
+    if ! command -v claude >/dev/null 2>&1; then
+      printf 'Skipped: claude is not installed.\n' >>"$sections"
+      continue
+    fi
+    body=$(awk 'f >= 2 { print } /^---$/ { f++ }' "$skill")
+    claude -p "$body
+
+Sessions: $transcript" \
+      --model sonnet --max-budget-usd "$budget_usd" \
+      --permission-mode default --disallowedTools Write,Edit,NotebookEdit \
+      --allowedTools "$tools" \
+      --add-dir "$config_dir/projects" "$config_dir/greenbelay" \
+      --output-format json </dev/null >"$work/claude.json" 2>"$work/err" &
+    # In the background and waited on, so a TERM is acted on at once.
+    claude_pid=$!
+    wait "$claude_pid"
+    crc=$?
+    claude_pid=''
+    if [ "$crc" -eq 0 ] && [ "$(jq -r '.is_error' "$work/claude.json" 2>/dev/null)" = false ]; then
+      result=$(jq -r '.result // ""' "$work/claude.json")
+      cost=$(jq -r '.total_cost_usd // "?"' "$work/claude.json")
+      n=$(printf '%s\n' "$result" | sed -n 's/^candidates: *\([0-9][0-9]*\).*/\1/p' | head -n 1)
+      total=$((total + ${n:-0}))
+      printf 'total_cost_usd: %s\n\n%s\n' "$cost" "$result" >>"$sections"
+    else
+      # Exit 0 with is_error (a spent budget, a max-turns stop) fails here too.
+      rc=$crc
+      printf "Failed: exit %s\n\n\`\`\`\n%s\n%s\n\`\`\`\n" "$rc" "$(jq -r '.subtype // empty, .result // empty' "$work/claude.json" 2>/dev/null | tail -n 5)" "$(tail -n 20 "$work/err")" >>"$sections"
+    fi
+  done 3<"$work/rows"
+}
+review_sessions
+
+# ---- harness review ---------------------------------------------------------
+
+# A model no harness review covers starts one. --check prints one line and
+# exits 1 when that is so; any other status (2: a greenbelay too old to know
+# the command) adds nothing.
+harness=''
+if command -v greenbelay >/dev/null 2>&1; then
+  out=$(greenbelay harness-review --check 2>/dev/null)
+  if [ $? -eq 1 ]; then
+    harness="Harness: $out. Run \`greenbelay harness-review\`."
+  fi
+  # The harness-review decision's Revisit-when: two reviewed model families
+  # and nothing retired. The line repeats every week once true, on purpose: it
+  # stands until the person checks that decision's Log. Each distinct model
+  # string counts as one family, so a point release counts early.
+  if command -v jq >/dev/null 2>&1 &&
+    greenbelay harness-review --reviewed --json >"$work/hr.json" 2>"$work/err" &&
+    [ "$(jq -r '.schema' "$work/hr.json" 2>/dev/null)" = 1 ]; then
+    models=$(jq -r '.models | length' "$work/hr.json" 2>/dev/null)
+    if [ "${models:-0}" -ge 2 ]; then
+      harness="${harness:+$harness
+}Harness reviewed on $models models: if the harness-review decision's Log retires nothing, its Revisit trigger is met."
+    fi
+  fi
+fi
+
+# ---- time to done -----------------------------------------------------------
+
+# greenbelay measures each plan, relais publishes its run hours, and this joins
+# them on the session id and the session's window on the plan. Each tool is
+# optional: absent (`command -v`), older (exit 2, an unknown flag) or a schema
+# it does not know gives one line, and the report goes on.
+window=$(days_ago 7)
+time_to_done() {
+  if ! command -v jq >/dev/null 2>&1; then
+    printf 'jq is not installed: no time-to-done measure.\n'
+    return
+  fi
+  if ! command -v greenbelay >/dev/null 2>&1; then
+    printf 'greenbelay is not installed: no time-to-done measure.\n'
+    return
+  fi
+  greenbelay plan-review stats --time --json --since "$window" >"$work/ttd.g" 2>"$work/err"
+  rc=$?
+  older_g='greenbelay gave no plan-review stats --time schema 1: no time-to-done measure.'
+  if [ "$rc" -eq 2 ]; then
+    printf '%s\n' "$older_g"
+    return
+  elif [ "$rc" -ne 0 ]; then
+    printf 'greenbelay failed (exit %s): %s\n' "$rc" "$(last_err)"
+    return
+  elif [ "$(jq -r '.schema' "$work/ttd.g" 2>/dev/null)" != 1 ]; then
+    printf '%s\n' "$older_g"
+    return
+  fi
+  printf '[]' >"$work/ttd.r"
+  relais_note=''
+  older_r='relais is older than 0.62.0 (no report runs, schema 1): relais h is blank.'
+  if ! command -v relais >/dev/null 2>&1; then
+    relais_note='relais is not installed: relais h is blank.'
+  else
+    relais report runs --json --since "$window" >"$work/ttd.r" 2>"$work/err"
+    rc=$?
+    if [ "$rc" -eq 2 ]; then
+      relais_note=$older_r
+      printf '[]' >"$work/ttd.r"
+    elif [ "$rc" -ne 0 ]; then
+      relais_note="relais report runs failed (exit $rc): $(last_err); relais h is blank."
+      printf '[]' >"$work/ttd.r"
+    elif [ "$(jq -r '.schema' "$work/ttd.r" 2>/dev/null)" != 1 ]; then
+      relais_note=$older_r
+      printf '[]' >"$work/ttd.r"
+    elif [ "$(jq '.runs | length' "$work/ttd.r" 2>/dev/null)" = 0 ]; then
+      relais_note='relais recorded no run in the window.'
+    fi
+  fi
+  # The table goes to its own file and is printed only once jq succeeds, so
+  # a failure never leaves half a table.
+  if jq -r --slurpfile r "$work/ttd.r" '
+    def t: sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601;
+    ($r[0] | if type == "object" then .runs else [] end) as $runs
+    | def rh($p): [$runs[] | . as $u | select(any($p.sessions[];
+          .id == $u.root_session and ($u.started_at | t) >= (.from | t) and ($u.started_at | t) <= (.to | t))) | .hours] | add // 0;
+    (.plans | map(. + {relais_h: rh(.)})) as $ps
+    | "| plan | elapsed h | blocked h | relais h | person h | person stops | words × |",
+      "|---|---:|---:|---:|---:|---:|---:|",
+      ($ps[] | "| \(.repo)/\(.branch)\(if .reviewed then "" else " (unreviewed)" end) | \(.elapsed_h) | \(.blocked_h) | \(if ($runs|length) == 0 then "" else (.relais_h * 100 | round / 100) end) | \(.person_h) | \(.stops) | \(if (.words.round1 // 0) > 0 then (.words.final / .words.round1 * 100 | round / 100) else "-" end) |"),
+      "",
+      "relais h overlaps blocked h (a foreground relais call is both): do not add them.",
+      (if ($runs|length) > 0 then
+        ([$runs[].hours] | add) as $all | ([$ps[].relais_h] | add // 0) as $hit
+        | "relais hours that matched no plan session: \((($all - $hit) * 100 | round) / 100) of \(($all * 100 | round) / 100)."
+       else empty end),
+      "Summary: \(.summary.finished) finished plans, median blocked \(.summary.median_blocked_h // "-") h, unattributed \(.summary.unattributed_share // "-") of blocked (unmapped \(.summary.unmapped_share // "-"))."
+  ' "$work/ttd.g" >"$work/ttd.j" 2>"$work/err"; then
+    cat "$work/ttd.j"
+  else
+    printf 'The time-to-done join failed: %s\n' "$(last_err)"
+  fi
+  if [ -n "$relais_note" ]; then
+    printf '\n%s\n' "$relais_note"
+  fi
+}
+
+# ---- candidate rulings -------------------------------------------------------
+
+# greenspotter learn counts the reviewers' fine/violation rulings per candidate
+# pattern. Its proposals are questions for the person, never changes to make: a
+# rule may stay broad on purpose (the rule's own decision Log says so).
+learn_window=$(days_ago 28)
+candidate_rulings() {
+  if ! command -v greenspotter >/dev/null 2>&1; then
+    printf 'greenspotter is not installed: no ruling counts.\n'
+    return
+  fi
+  # holds-until: greenbelay publishes a contract for its rulings directory (a follow-up)
+  set -- "$config_dir"/greenbelay/rulings/*.jsonl
+  if [ ! -e "$1" ]; then
+    printf 'No ruling file under greenbelay/rulings: no ruling counts.\n'
+    return
+  fi
+  greenspotter learn --since "$learn_window" --from "$@" >"$work/ttd.l" 2>"$work/err"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf 'greenspotter learn failed (exit %s): %s\n' "$rc" "$(last_err)"
+    return
+  fi
+  # A proposal line follows its pattern's count line; print the counts with it.
+  awk '
+    /^[^ ].*: violation [0-9]+, fine [0-9]+$/ { counts = $0; next }
+    /^proposal: narrow / { printf "- `%s`: narrow the pattern or clarify the rule?\n", counts; n++ }
+    /^retire candidate: / { sub(/^retire candidate: /, ""); r[++m] = $0 }
+    END {
+      for (i = 1; i <= m; i++) printf "- retire candidate: %s\n", r[i]
+      if (n + m == 0) print "No pattern crossed learn'\''s thresholds."
+    }
+  ' "$work/ttd.l"
+}
+
+# Built before the report is opened: a slow or failing query never leaves
+# today's report cut short.
+time_to_done >"$work/ttd.s"
+candidate_rulings >"$work/ttd.c"
+
+{
+  printf 'candidates: %s\n\n# Retro %s\n\n' "$total" "$today"
+  if [ -n "$harness" ]; then
+    printf '%s\n\n' "$harness"
+  fi
+  printf '## Time to done\n\nPlans done since %s.\n\n' "$window"
+  cat "$work/ttd.s"
+  printf '\n'
+  printf '## Candidate rulings\n\nPatterns whose rulings since %s were mostly %sfine%s (greenspotter learn). Questions, not changes: a rule may stay broad on purpose; check its decision Log entry first.\n\n' "$learn_window" "$bt" "$bt"
+  cat "$work/ttd.c"
+  printf '\n'
+  if [ -n "$sessions_gap" ]; then
+    printf '%s\n' "$sessions_gap"
+  fi
+  if [ "$reviewed" -eq 0 ]; then
+    # Said only when the query ran: a gap line already tells why there is none.
+    case "$sessions_gap" in
+      '' | 'Session counts are partial'*) printf 'No session flagged by greenbelay in the last 7 days.\n' ;;
+    esac
+  else
+    printf 'Sessions: the %s with the most greenbelay deny/advise lines in the last 7 days.\n' "$reviewed"
+    cat "$sections"
+  fi
+} >"$report.tmp.$$" && mv "$report.tmp.$$" "$report" || {
+  echo "retro-weekly: cannot write $report" >&2
+  exit 1
+}
+
+notify "$total candidates in $(basename "$report")"
+printf '%s\n' "$report"

@@ -38,6 +38,13 @@ machine (private hosts, home paths, private decision ids) and on a forked
 skill without its `NOTICE.md`. Keep machine-specific recipes in a local skill
 of your own.
 
+The workflow part also ships the weekly retro as its tool: `tools/retro-weekly/retro-weekly`,
+released as `retro-weekly-<version>-<target>.tar.gz` beside the skills tarball. Its `install`
+writes a Monday 08:57 launchd job (macOS only) with the paths it was run from, so run it again
+after the binary moves or `CLAUDE_CONFIG_DIR` changes (`status` says `partial` when the program
+is gone). It reads other tools only through their published queries, and a missing tool gives
+its section a one-line gap. `RETRO_NO_LAUNCHCTL` and `RETRO_OS` are test hooks.
+
 ## Licence
 
 MIT, see `LICENSE`. Forked skills keep their upstream notice in their own
