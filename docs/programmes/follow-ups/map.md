@@ -33,6 +33,8 @@ each goes in its repository's greenrack sweep.
   ticket is ready before then.
 - Filed 2026-11-22 from the inbox: [t05](t05-verify-launch-no-fixed-deadline.md),
   ready.
+- Filed 2026-12-13 from the greengate ship plan: [t06](t06-merge-when-green-points-at-greengate-ship.md),
+  ready.
 
 ## Not yet specified
 
