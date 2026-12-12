@@ -35,7 +35,12 @@ is a tarball asset with its `SHA256SUMS`, which grh pins.
 
 `scripts/check.sh` runs in CI. It fails on anything that belongs to one
 machine (private hosts, home paths, private decision ids) and on a forked
-skill without its `NOTICE.md`. Keep machine-specific recipes in a local skill
+skill without its The workflow part also ships the weekly retro as its tool: `tools/retro-weekly/retro-weekly`,
+released as `retro-weekly-<version>-<target>.tar.gz` beside the skills tarball. Its `install`
+writes a Monday 08:57 launchd job (macOS only); it reads other tools only through their
+published queries, and a missing tool gives its section a one-line gap.
+
+`NOTICE.md`. Keep machine-specific recipes in a local skill
 of your own.
 
 ## Licence

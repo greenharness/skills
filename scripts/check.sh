@@ -45,6 +45,9 @@ if [ "$#" -eq 0 ]; then
     command -v python3 >/dev/null 2>&1 || { echo "check: python3 is missing" >&2; exit 2; }
     echo "check: py_compile sweep.py"
     python3 -m py_compile "$root/parts/workflow/skills/worktree-sweep/sweep.py" || rc=1
+    echo "check: sh -n retro-weekly"
+    sh -n "$root/tools/retro-weekly/retro-weekly" || rc=1
+    [ -x "$root/tools/retro-weekly/retro-weekly" ] || { echo "check: retro-weekly is not executable" >&2; rc=1; }
     echo "check: unittest tests/"
     python3 -m unittest discover -s "$root/tests" || rc=1
 fi

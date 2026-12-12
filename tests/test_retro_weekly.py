@@ -1,0 +1,363 @@
+"""The weekly retro: its sections against each query's output, the report's
+assembly, the gap lines, the transcript read and the launchd job's text.
+
+Each tool is a stub on a PATH of its own, so a machine's real greenbelay,
+relais or claude never answers. `claude -p` and launchd are stubbed, not run.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "tools/retro-weekly/retro-weekly"
+CORE = [
+    "sh", "awk", "sed", "tr", "head", "tail", "wc", "cat", "date", "mktemp",
+    "mkdir", "rm", "mv", "dirname", "basename", "id", "uname", "sort", "uniq",
+    "jq", "grep", "printf", "env", "true", "false", "test", "cut",
+]
+GOOD_VERSION = '{"type":"attachment","version":"2.1.337","sessionId":"s1"}\n'
+STATS = {
+    "schema": 1,
+    "plans": [{
+        "repo": "r", "branch": "b", "reviewed": True, "elapsed_h": 2,
+        "blocked_h": 1, "person_h": 0.5, "stops": 1,
+        "words": {"round1": 100, "final": 150},
+        "sessions": [{"id": "s1", "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z"}],
+    }],
+    "summary": {"finished": 1, "median_blocked_h": 1},
+}
+RUNS = {"schema": 1, "runs": [{"root_session": "s1", "started_at": "2026-12-01T10:00:00Z", "hours": 0.5}]}
+LEARN = (
+    "names.reveal-intent: violation 1, fine 9\n"
+    "proposal: narrow names.reveal-intent\n"
+    "retire candidate: old.rule\n"
+)
+
+
+def stub(path, body):
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+
+
+def js(value):
+    return "cat <<'EOF_JSON'\n" + json.dumps(value) + "\nEOF_JSON\n"
+
+
+class Retro(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = self.tmp / "home"
+        self.cfg = self.home / ".claude"
+        self.out = self.tmp / "out"
+        self.stubs = self.tmp / "stubs"
+        self.core = self.tmp / "core"
+        for d in (self.home, self.cfg, self.stubs, self.core):
+            d.mkdir(parents=True, exist_ok=True)
+        for name in CORE:
+            found = shutil.which(name)
+            if found:
+                (self.core / name).symlink_to(found)
+        skill = self.cfg / "skills/retro"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: retro\n---\nRETRO BODY\n")
+        self.claude_calls = self.tmp / "claude-calls"
+
+    def transcript(self, name="aaaa1111", first=GOOD_VERSION):
+        proj = self.cfg / "projects/proj"
+        proj.mkdir(parents=True, exist_ok=True)
+        t = proj / f"{name}.jsonl"
+        t.write_text(first + '{"type":"user"}\n')
+        return t
+
+    def tools(self, flagged=None, harness_check=1, reviewed=None, stats=STATS,
+              runs=RUNS, learn=LEARN, claude=True, ruling=True):
+        """Install the stubs a test asks for; an absent one is simply missing."""
+        if flagged is not None:
+            body = flagged if isinstance(flagged, str) else js(flagged)
+            stub(self.stubs / "greenbelay", self.greenbelay(body, harness_check, reviewed, stats))
+        if runs is not None:
+            stub(self.stubs / "relais", "case \"$1\" in report) " + js(runs) + ";; esac\n")
+        if learn is not None:
+            stub(self.stubs / "greenspotter", f"printf '%s' '{learn}'\n")
+        if ruling:
+            (self.cfg / "greenbelay/rulings").mkdir(parents=True, exist_ok=True)
+            (self.cfg / "greenbelay/rulings/a.jsonl").write_text("{}\n")
+        if claude:
+            stub(self.stubs / "claude", (
+                f"echo called >> '{self.claude_calls}'\n"
+                + js({"is_error": False, "result": "candidates: 2\nfindings", "total_cost_usd": 0.5})
+            ))
+
+    @staticmethod
+    def greenbelay(flagged, harness_check, reviewed, stats):
+        rev = js(reviewed) if reviewed is not None else "exit 2\n"
+        return (
+            'case "$1" in\n'
+            f"flagged-sessions) {flagged};;\n"
+            f"harness-review) case \"$2\" in --check) echo 'newest model unreviewed'; exit {harness_check};; --reviewed) {rev};; esac;;\n"
+            f"plan-review) {js(stats)};;\n"
+            "esac\n"
+        )
+
+    def env(self, **extra):
+        env = {
+            "HOME": str(self.home),
+            "PATH": f"{self.stubs}:{self.core}",
+            "RETRO_DIR": str(self.out),
+            "RETRO_AGENT_DIR": str(self.tmp / "agents"),
+            "RETRO_NO_LAUNCHCTL": "1",
+        }
+        env.update(extra)
+        return env
+
+    def run_script(self, *args, **extra):
+        return subprocess.run(
+            ["/bin/sh", str(SCRIPT), *args], env=self.env(**extra),
+            capture_output=True, text=True, timeout=60,
+        )
+
+    def report(self):
+        done = self.run_script()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        files = list(self.out.glob("*.md"))
+        self.assertEqual(len(files), 1)
+        return files[0].read_text()
+
+    def flagged(self, t, **over):
+        doc = {
+            "schema": 1, "days": 7, "covered_since": "2026-12-01", "complete": True,
+            "sessions": [{"session": "aaaa1111", "deny": 2, "advise": 1, "total": 3,
+                          "transcript": str(t) if t else None}],
+        }
+        doc.update(over)
+        return doc
+
+
+class Sections(Retro):
+    def test_every_section_in_order_with_content(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t), reviewed={"schema": 1, "models": ["a", "b"]})
+        text = self.report()
+        self.assertTrue(text.startswith("candidates: 2\n"))
+        heads = re.findall(r"^## .*$", text, re.M)
+        self.assertEqual(heads, ["## Time to done", "## Candidate rulings", "## Session aaaa1111"])
+        self.assertIn("Harness: newest model unreviewed", text)
+        self.assertIn("Harness reviewed on 2 models", text)
+        self.assertIn("| r/b | 2 | 1 | 0.5 | 0.5 | 1 | 1.5 |", text)
+        self.assertIn("- `names.reveal-intent: violation 1, fine 9`: narrow", text)
+        self.assertIn("- retire candidate: old.rule", text)
+        self.assertIn("total_cost_usd: 0.5", text)
+
+    def test_a_session_has_the_flagged_query_not_the_journal(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t))
+        (self.cfg / "greenbelay").mkdir(exist_ok=True)
+        (self.cfg / "greenbelay/journal.log").write_text("F 1 x deny y bbbb2222\n")
+        self.assertNotIn("bbbb2222", self.report())
+
+    def test_partial_counts_are_printed_not_hidden(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t, complete=False, covered_since="2026-12-11"))
+        self.assertIn("Session counts are partial: they start 2026-12-11.", self.report())
+
+    def test_no_tool_gives_each_section_its_gap_line(self):
+        self.tools(flagged=None, runs=None, learn=None, claude=False, ruling=False)
+        text = self.report()
+        self.assertTrue(text.startswith("candidates: 0\n"))
+        self.assertIn("## Time to done", text)
+        self.assertIn("greenbelay is not installed: no time-to-done measure.", text)
+        self.assertIn("## Candidate rulings", text)
+        self.assertIn("greenspotter is not installed: no ruling counts.", text)
+        self.assertIn("greenbelay is not installed: no flagged sessions.", text)
+
+    def test_a_query_with_an_unknown_schema_is_a_gap(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t, schema=2), stats={"schema": 7, "plans": []})
+        text = self.report()
+        self.assertIn("greenbelay flagged-sessions gave no schema 1", text)
+        self.assertIn("greenbelay gave no plan-review stats --time schema 1", text)
+        self.assertFalse(self.claude_calls.exists())
+
+    def test_an_older_greenbelay_exit_2_is_a_gap(self):
+        self.tools(flagged="exit 2")
+        self.assertIn("greenbelay has no flagged-sessions query", self.report())
+
+    def test_a_failing_query_names_its_last_stderr_line(self):
+        self.tools(flagged="echo 'journal unreadable' >&2; exit 1")
+        text = self.report()
+        self.assertIn("greenbelay flagged-sessions failed (exit 1): `journal unreadable`", text)
+
+    def test_relais_absent_or_older_blanks_only_its_column(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t), runs=None)
+        self.assertIn("relais is not installed: relais h is blank.", self.report())
+
+    def test_greenspotter_failure_and_missing_rulings(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t), learn="")
+        stub(self.stubs / "greenspotter", "echo boom >&2; exit 3\n")
+        self.assertIn("greenspotter learn failed (exit 3): `boom`", self.report())
+
+    def test_no_ruling_file(self):
+        self.tools(flagged=self.flagged(None), ruling=False)
+        self.assertIn("No ruling file under greenbelay/rulings: no ruling counts.", self.report())
+
+    def test_no_flagged_session_says_so(self):
+        self.tools(flagged=self.flagged(None) | {"sessions": []})
+        self.assertIn("No session flagged by greenbelay in the last 7 days.", self.report())
+
+
+class Transcript(Retro):
+    def test_no_version_field_yields_no_fact(self):
+        t = self.transcript(first='{"type":"user","sessionId":"s1"}\n')
+        self.tools(flagged=self.flagged(t))
+        text = self.report()
+        self.assertIn("carries no `version` field this reads, so it yields no fact", text)
+        self.assertFalse(self.claude_calls.exists())
+
+    def test_an_unreadable_transcript_yields_no_fact(self):
+        t = self.transcript(first="not json at all\n")
+        self.tools(flagged=self.flagged(t))
+        self.assertIn("yields no fact", self.report())
+        self.assertFalse(self.claude_calls.exists())
+
+    def test_a_version_that_is_not_a_release_number_is_unknown(self):
+        t = self.transcript(first='{"version":"next"}\n')
+        self.tools(flagged=self.flagged(t))
+        self.assertIn("yields no fact", self.report())
+
+    def test_a_readable_transcript_is_reviewed(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t))
+        self.report()
+        self.assertTrue(self.claude_calls.exists())
+
+    def test_a_missing_transcript_path_is_skipped(self):
+        self.tools(flagged=self.flagged(self.cfg / "projects/none.jsonl"))
+        self.assertIn("No session flagged", self.report())
+
+    def test_a_failed_claude_run_is_a_failed_line_not_a_dropped_section(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t))
+        stub(self.stubs / "claude", "echo oops >&2; exit 4\n")
+        text = self.report()
+        self.assertIn("## Session aaaa1111", text)
+        self.assertIn("Failed: exit 4", text)
+
+
+class Edges(Retro):
+    def test_claude_exit_0_with_is_error_is_a_failed_line(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t))
+        stub(self.stubs / "claude", js({"is_error": True, "subtype": "error_max_budget_usd", "result": "spent"}))
+        text = self.report()
+        self.assertIn("Failed: exit 0", text)
+        self.assertIn("error_max_budget_usd", text)
+
+    def test_one_reviewed_model_adds_no_revisit_line(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t), reviewed={"schema": 1, "models": ["a"]})
+        self.assertNotIn("Harness reviewed on", self.report())
+
+    def test_an_older_greenbelay_has_no_reviewed_query(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t), reviewed=None)
+        text = self.report()
+        self.assertNotIn("Harness reviewed on", text)
+        self.assertIn("## Time to done", text)
+
+    def test_relais_exit_2_blanks_its_column_only(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t))
+        stub(self.stubs / "relais", "exit 2\n")
+        self.assertIn("relais is older than 0.62.0", self.report())
+
+    def test_a_missing_skill_is_a_skipped_line(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged(t))
+        (self.cfg / "skills/retro/SKILL.md").unlink()
+        text = self.report()
+        self.assertIn("Skipped: the retro skill is not installed", text)
+        self.assertFalse(self.claude_calls.exists())
+
+    def test_run_prints_the_report_path(self):
+        self.tools(flagged=self.flagged(None))
+        done = self.run_script()
+        self.assertEqual(done.stdout.strip(), str(next(self.out.glob("*.md"))))
+
+    def test_an_unwritable_report_dir_exits_1(self):
+        self.tools(flagged=self.flagged(None))
+        self.out.mkdir()
+        self.out.chmod(0o500)
+        self.addCleanup(self.out.chmod, 0o700)
+        if os.access(self.out, os.W_OK):
+            self.skipTest("running as a user who can write anywhere")
+        self.assertEqual(self.run_script().returncode, 1)
+
+
+class Launchctl(Retro):
+    def launchctl(self, code):
+        stub(self.stubs / "launchctl", f"exit {code}\n")
+
+    def test_status_is_partial_when_the_job_is_not_loaded(self):
+        self.run_script("install", RETRO_OS="Darwin")
+        self.launchctl(1)
+        done = self.run_script("status", RETRO_NO_LAUNCHCTL="")
+        self.assertEqual(json.loads(done.stdout), {"state": "partial"})
+
+    def test_status_is_present_when_loaded(self):
+        self.run_script("install", RETRO_OS="Darwin")
+        self.launchctl(0)
+        done = self.run_script("status", RETRO_NO_LAUNCHCTL="")
+        self.assertEqual(json.loads(done.stdout), {"state": "present"})
+
+    def test_a_failed_bootstrap_exits_1(self):
+        self.launchctl(1)
+        done = self.run_script("install", RETRO_OS="Darwin", RETRO_NO_LAUNCHCTL="")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("launchctl could not load it", done.stderr)
+
+    def test_status_is_partial_when_the_program_is_gone(self):
+        self.run_script("install", RETRO_OS="Darwin")
+        plist = self.tmp / "agents/com.greenharness.retro-weekly.plist"
+        plist.write_text(plist.read_text().replace(str(SCRIPT), "/nonexistent/retro-weekly"))
+        self.assertEqual(json.loads(self.run_script("status").stdout), {"state": "partial"})
+
+
+class Job(Retro):
+    def test_the_plist_text(self):
+        done = self.run_script("install", RETRO_OS="Darwin")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        plist = (self.tmp / "agents/com.greenharness.retro-weekly.plist").read_text()
+        self.assertIn("<string>com.greenharness.retro-weekly</string>", plist)
+        self.assertIn(f"<string>{SCRIPT}</string>", plist)
+        self.assertIn("<string>run</string>", plist)
+        self.assertRegex(plist, r"<key>Weekday</key>\s*<integer>1</integer>")
+        self.assertRegex(plist, r"<key>Hour</key>\s*<integer>8</integer>")
+        self.assertRegex(plist, r"<key>Minute</key>\s*<integer>57</integer>")
+        self.assertNotIn("/Users/", plist.replace(str(ROOT), ""))
+
+    def test_status_follows_install_and_uninstall(self):
+        self.assertEqual(json.loads(self.run_script("status").stdout), {"state": "absent"})
+        self.run_script("install", RETRO_OS="Darwin")
+        self.assertEqual(json.loads(self.run_script("status").stdout), {"state": "present"})
+        self.run_script("uninstall", RETRO_OS="Darwin")
+        self.assertEqual(json.loads(self.run_script("status").stdout), {"state": "absent"})
+
+    def test_install_on_linux_exits_1_and_writes_nothing(self):
+        done = self.run_script("install", RETRO_OS="Linux")
+        self.assertEqual(done.returncode, 1)
+        self.assertFalse((self.tmp / "agents").exists())
+
+    def test_an_unknown_subcommand_is_usage(self):
+        self.assertEqual(self.run_script("nope").returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
