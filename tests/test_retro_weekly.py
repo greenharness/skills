@@ -436,12 +436,19 @@ class Job(Retro):
 
     def test_the_real_uname_decides_when_no_override_is_set(self):
         stub(self.stubs / "uname", "echo Linux\n")
+        # An empty RETRO_OS counts as unset: the stubbed uname is what the script asks.
         done = self.run_script("install", RETRO_OS="")
         self.assertEqual(done.returncode, 0)
+        self.assertIn("no scheduler on this OS", done.stderr)
         self.assertFalse((self.sandbox / "agents").exists())
 
     def test_uninstall_on_linux_is_a_no_op(self):
+        agents = self.sandbox / "agents"
+        agents.mkdir()
+        kept = agents / "com.greenharness.retro-weekly.plist"
+        kept.write_text("<plist/>", encoding="utf-8")
         self.assertEqual(self.run_script("uninstall", RETRO_OS="Linux").returncode, 0)
+        self.assertTrue(kept.exists())
 
     def test_status_on_linux_is_present_and_unscheduled(self):
         done = self.run_script("status", RETRO_OS="Linux")

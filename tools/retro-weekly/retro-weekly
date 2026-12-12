@@ -131,7 +131,9 @@ cmd_install() {
 }
 
 cmd_uninstall() {
-  if [ -z "${RETRO_NO_LAUNCHCTL:-}" ] && [ "${RETRO_OS:-$(uname -s)}" = Darwin ]; then
+  # Off macOS install wrote nothing, so there is nothing to remove.
+  [ "${RETRO_OS:-$(uname -s)}" = Darwin ] || return 0
+  if [ -z "${RETRO_NO_LAUNCHCTL:-}" ]; then
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
   fi
   rm -f "$plist_file"
@@ -173,7 +175,7 @@ case "${1:-run}" in
     cat <<USAGE
 usage: retro-weekly [run|install|uninstall|status]
   run        write the report (default): \$RETRO_DIR or ~/.claude/retro/<date>.md
-  install    write and load the Monday 08:57 launchd job (macOS only)
+  install    write and load the Monday 08:57 launchd job (macOS; elsewhere a no-op)
   uninstall  unload and remove the job
   status     {"state":"present|absent|partial"} ("scheduled":false off macOS)
 variables: RETRO_DIR (report directory), RETRO_SKILL (the retro SKILL.md),
