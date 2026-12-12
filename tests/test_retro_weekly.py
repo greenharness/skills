@@ -113,6 +113,8 @@ class Retro(unittest.TestCase):
             "RETRO_DIR": str(self.out),
             "RETRO_AGENT_DIR": str(self.sandbox / "agents"),
             "RETRO_NO_LAUNCHCTL": "1",
+            # A test is about macOS unless it says otherwise: the host OS decides nothing.
+            "RETRO_OS": "Darwin",
         }
         env.update(extra)
         return env
@@ -426,10 +428,31 @@ class Job(Retro):
         self.run_script("uninstall", RETRO_OS="Darwin")
         self.assertEqual(json.loads(self.run_script("status").stdout), {"state": "absent"})
 
-    def test_install_on_linux_exits_1_and_writes_nothing(self):
+    def test_install_on_linux_exits_0_and_writes_nothing(self):
         done = self.run_script("install", RETRO_OS="Linux")
-        self.assertEqual(done.returncode, 1)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("no scheduler on this OS", done.stderr)
         self.assertFalse((self.sandbox / "agents").exists())
+
+    def test_the_real_uname_decides_when_no_override_is_set(self):
+        stub(self.stubs / "uname", "echo Linux\n")
+        # An empty RETRO_OS counts as unset: the stubbed uname is what the script asks.
+        done = self.run_script("install", RETRO_OS="")
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("no scheduler on this OS", done.stderr)
+        self.assertFalse((self.sandbox / "agents").exists())
+
+    def test_uninstall_on_linux_is_a_no_op(self):
+        agents = self.sandbox / "agents"
+        agents.mkdir()
+        kept = agents / "com.greenharness.retro-weekly.plist"
+        kept.write_text("<plist/>", encoding="utf-8")
+        self.assertEqual(self.run_script("uninstall", RETRO_OS="Linux").returncode, 0)
+        self.assertTrue(kept.exists())
+
+    def test_status_on_linux_is_present_and_unscheduled(self):
+        done = self.run_script("status", RETRO_OS="Linux")
+        self.assertEqual(json.loads(done.stdout), {"state": "present", "scheduled": False})
 
     def test_an_unknown_subcommand_is_usage(self):
         self.assertEqual(self.run_script("nope").returncode, 2)
