@@ -164,7 +164,8 @@ counts as released, whatever its tags.
 
 ## amont push rehearsal leftovers
 
-amont checks the pushed tip out at `$TMPDIR/amont-push-<pid>-<16 hex>`
+amont checks the pushed tip out at `$TMPDIR/amont-push-<pid>-<16 hex>`, and
+greengate, which now runs the push gate, at `$TMPDIR/greengate-push-<pid>-<16 hex>`
 (`worktree add --detach`) and removes it when the push ends. A registered one
 is detached, so gate 2 would hold it forever; instead it is SWEEP when its pid
 is dead, it is over an hour old, its tree is clean, and its HEAD is still on a
