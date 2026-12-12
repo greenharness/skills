@@ -101,6 +101,25 @@ class ContentOnBase(unittest.TestCase):
         self.assertEqual(self.wt.verdict, sweep.SWEEP)
         self.assertIn("content already on origin/main", self.wt.reason)
 
+    def _age_head(self, minutes):
+        old = time.time() - minutes * 60
+        for name in ("logs/HEAD", "HEAD"):
+            p = self.repo / ".git" / name
+            if p.exists():
+                os.utime(p, (old, old))
+
+    def test_a_head_moved_ten_minutes_ago_is_not_swept_by_content(self):
+        self.squash_onto_main()
+        self._age_head(10)
+        self.assertFalse(sweep.content_gate(self.wt, self.r))
+        self.assertNotEqual(self.wt.verdict, sweep.SWEEP)
+
+    def test_a_head_idle_for_forty_five_minutes_is_swept_by_content(self):
+        self.squash_onto_main()
+        self._age_head(45)
+        self.assertTrue(sweep.content_gate(self.wt, self.r))
+        self.assertEqual(self.wt.verdict, sweep.SWEEP)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -85,7 +85,7 @@ A worktree, detached or on a branch, earns SWEEP by content alone when:
 - the tree is clean, except for uncommitted edits to `CLAUDE.md` /
   `AGENTS.md`, which are generated guidance and are restored (`git restore`)
   just before removal, logged as `DROPPED`;
-- its HEAD has not moved for 24 h (`MIN_IDLE_HOURS`, read from the
+- its HEAD has not moved for 30 min (`MIN_IDLE_MINUTES`, read from the
   worktree's reflog, never the index). A task that just ran `worktree add -b
   feat/x origin/main` has a HEAD on base and no edits yet; this guards it.
 
