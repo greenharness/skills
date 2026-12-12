@@ -191,7 +191,11 @@ report="$retro_dir/$today.md"
 work=$(mktemp -d) || exit 1
 claude_pid=''
 stop_claude() {
-  [ -n "$claude_pid" ] && kill "$claude_pid" 2>/dev/null
+  if [ -n "$claude_pid" ]; then
+    kill "$claude_pid" 2>/dev/null
+    # Reaped before the work directory goes, so nothing writes into it after.
+    wait "$claude_pid" 2>/dev/null
+  fi
   return 0
 }
 trap 'stop_claude; rm -rf "$work" "$report.tmp.$$"' EXIT

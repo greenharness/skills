@@ -8,8 +8,10 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -18,7 +20,7 @@ SCRIPT = ROOT / "tools/retro-weekly/retro-weekly"
 CORE = [
     "sh", "awk", "sed", "tr", "head", "tail", "wc", "cat", "date", "mktemp",
     "mkdir", "rm", "mv", "dirname", "basename", "id", "uname", "sort", "uniq",
-    "jq", "grep", "printf", "env", "true", "false", "test", "cut",
+    "jq", "grep", "printf", "env", "true", "false", "test", "cut", "sleep",
 ]
 GOOD_VERSION = '{"type":"attachment","version":"2.1.337","sessionId":"s1"}\n'
 STATS = {
@@ -345,6 +347,18 @@ class Limits(Retro):
         self.assertEqual(done.returncode, 1)
         self.assertIn("cannot write", done.stderr)
         self.assertEqual([entry.name for entry in self.out.iterdir()], [])
+
+    def test_term_while_claude_runs_exits_143_and_leaves_nothing(self):
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
+        stub(self.stubs / "claude", "exec sleep 30\n")
+        proc = subprocess.Popen(
+            ["/bin/sh", str(SCRIPT)], env=self.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        time.sleep(3)
+        proc.send_signal(signal.SIGTERM)
+        self.assertEqual(proc.wait(timeout=10), 143)
+        self.assertEqual(list(self.out.iterdir()), [])
 
 
 class Arguments(Retro):
