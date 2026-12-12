@@ -33,7 +33,7 @@ retro_dir="${RETRO_DIR:-$config_dir/retro}"
 skill="${RETRO_SKILL:-$config_dir/skills/retro/SKILL.md}"
 agent_dir="${RETRO_AGENT_DIR:-$HOME/Library/LaunchAgents}"
 max_sessions=3
-max_bytes=104857600 # 100 MB; a 61 MB transcript cost under $1 read by jq windows
+max_bytes="${RETRO_MAX_BYTES:-104857600}" # 100 MB; a 61 MB transcript cost under $1 read by jq windows
 budget_usd=1
 tools='Read,Grep,Glob,Bash(jq:*),Bash(grep:*),Bash(greenbelay mine:*),Bash(sort:*),Bash(uniq:*),Bash(head:*),Bash(wc:*)'
 
@@ -146,6 +146,17 @@ cmd_status() {
   fi
 }
 
+# Nothing follows a subcommand: a stray flag is a usage error, never a run.
+if [ "$#" -gt 1 ]; then
+  case "$2" in
+    -h | --help) set -- --help ;;
+    *)
+      echo "retro-weekly: unexpected argument '$2'" >&2
+      echo "usage: retro-weekly [run|install|uninstall|status]" >&2
+      exit 2
+      ;;
+  esac
+fi
 case "${1:-run}" in
   install) cmd_install; exit 0 ;;
   uninstall) cmd_uninstall; exit 0 ;;
@@ -177,9 +188,14 @@ cd "$retro_dir" || exit 1
 today=$(date +%F)
 report="$retro_dir/$today.md"
 work=$(mktemp -d) || exit 1
-trap 'rm -rf "$work" "$report.tmp.$$"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+claude_pid=''
+stop_claude() {
+  [ -n "$claude_pid" ] && kill "$claude_pid" 2>/dev/null
+  return 0
+}
+trap 'stop_claude; rm -rf "$work" "$report.tmp.$$"' EXIT
+trap 'stop_claude; exit 130' INT
+trap 'stop_claude; exit 143' TERM HUP
 sections="$work/sections"
 : >"$sections"
 bt='`'
@@ -200,7 +216,8 @@ last_err() {
 # The transcript's own format field: one of its first records carries the
 # Claude Code `version` as a dotted number. Anything else is not read.
 transcript_readable() {
-  head -c 1048576 "$1" | head -n 50 2>/dev/null | jq -e -s 'any(.[]; (.version? // null) | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+"))' >/dev/null 2>&1
+  # Each record on its own: a cut or broken line drops out, it does not fail the read.
+  head -n 50 "$1" 2>/dev/null | cut -c1-65536 | jq -R -e 'try (fromjson | (.version? // null) | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+"))) catch empty' >/dev/null 2>&1
 }
 
 # ---- sessions ---------------------------------------------------------------
@@ -272,8 +289,12 @@ Sessions: $transcript" \
       --permission-mode default --disallowedTools Write,Edit,NotebookEdit \
       --allowedTools "$tools" \
       --add-dir "$config_dir/projects" "$config_dir/greenbelay" \
-      --output-format json </dev/null >"$work/claude.json" 2>"$work/err"
+      --output-format json </dev/null >"$work/claude.json" 2>"$work/err" &
+    # In the background and waited on, so a TERM is acted on at once.
+    claude_pid=$!
+    wait "$claude_pid"
     crc=$?
+    claude_pid=''
     if [ "$crc" -eq 0 ] && [ "$(jq -r '.is_error' "$work/claude.json" 2>/dev/null)" = false ]; then
       result=$(jq -r '.result // ""' "$work/claude.json")
       cost=$(jq -r '.total_cost_usd // "?"' "$work/claude.json")

@@ -40,7 +40,7 @@ LEARN = (
 
 
 def stub(path, body):
-    path.write_text("#!/bin/sh\n" + body)
+    path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
     path.chmod(0o755)
 
 
@@ -119,7 +119,7 @@ class Retro(unittest.TestCase):
     def run_script(self, *args, **extra):
         return subprocess.run(
             ["/bin/sh", str(SCRIPT), *args], env=self.env(**extra),
-            capture_output=True, text=True, timeout=60,
+            capture_output=True, text=True, encoding="utf-8", timeout=60,
         )
 
     def report(self):
@@ -129,7 +129,7 @@ class Retro(unittest.TestCase):
         self.assertEqual(len(files), 1)
         return files[0].read_text()
 
-    def flagged(self, t, **over):
+    def flagged_doc(self, t, **over):
         doc = {
             "schema": 1, "days": 7, "covered_since": "2026-12-01", "complete": True,
             "sessions": [{"session": "aaaa1111", "deny": 2, "advise": 1, "total": 3,
@@ -142,7 +142,7 @@ class Retro(unittest.TestCase):
 class Sections(Retro):
     def test_every_section_in_order_with_content(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t), reviewed={"schema": 1, "models": ["a", "b"]})
+        self.tools(flagged=self.flagged_doc(t), reviewed={"schema": 1, "models": ["a", "b"]})
         text = self.report()
         self.assertTrue(text.startswith("candidates: 2\n"))
         heads = re.findall(r"^## .*$", text, re.M)
@@ -156,14 +156,14 @@ class Sections(Retro):
 
     def test_a_session_has_the_flagged_query_not_the_journal(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         (self.cfg / "greenbelay").mkdir(exist_ok=True)
         (self.cfg / "greenbelay/journal.log").write_text("F 1 x deny y bbbb2222\n")
         self.assertNotIn("bbbb2222", self.report())
 
     def test_partial_counts_are_printed_not_hidden(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t, complete=False, covered_since="2026-12-11"))
+        self.tools(flagged=self.flagged_doc(t, complete=False, covered_since="2026-12-11"))
         self.assertIn("Session counts are partial: they start 2026-12-11.", self.report())
 
     def test_no_tool_gives_each_section_its_gap_line(self):
@@ -178,7 +178,7 @@ class Sections(Retro):
 
     def test_a_query_with_an_unknown_schema_is_a_gap(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t, schema=2), stats={"schema": 7, "plans": []})
+        self.tools(flagged=self.flagged_doc(t, schema=2), stats={"schema": 7, "plans": []})
         text = self.report()
         self.assertIn("greenbelay flagged-sessions gave no schema 1", text)
         self.assertIn("greenbelay gave no plan-review stats --time schema 1", text)
@@ -195,56 +195,56 @@ class Sections(Retro):
 
     def test_relais_absent_or_older_blanks_only_its_column(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t), runs=None)
+        self.tools(flagged=self.flagged_doc(t), runs=None)
         self.assertIn("relais is not installed: relais h is blank.", self.report())
 
-    def test_greenspotter_failure_and_missing_rulings(self):
+    def test_greenspotter_failure_names_exit_and_stderr(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t), learn="")
+        self.tools(flagged=self.flagged_doc(t), learn="")
         stub(self.stubs / "greenspotter", "echo boom >&2; exit 3\n")
         self.assertIn("greenspotter learn failed (exit 3): `boom`", self.report())
 
     def test_no_ruling_file(self):
-        self.tools(flagged=self.flagged(None), ruling=False)
+        self.tools(flagged=self.flagged_doc(None), ruling=False)
         self.assertIn("No ruling file under greenbelay/rulings: no ruling counts.", self.report())
 
     def test_no_flagged_session_says_so(self):
-        self.tools(flagged=self.flagged(None) | {"sessions": []})
+        self.tools(flagged=self.flagged_doc(None) | {"sessions": []})
         self.assertIn("No session flagged by greenbelay in the last 7 days.", self.report())
 
 
 class Transcript(Retro):
     def test_no_version_field_yields_no_fact(self):
         t = self.transcript(first='{"type":"user","sessionId":"s1"}\n')
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         text = self.report()
         self.assertIn("carries no `version` field this reads, so it yields no fact", text)
         self.assertFalse(self.claude_calls.exists())
 
     def test_an_unreadable_transcript_yields_no_fact(self):
         t = self.transcript(first="not json at all\n")
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         self.assertIn("yields no fact", self.report())
         self.assertFalse(self.claude_calls.exists())
 
     def test_a_version_that_is_not_a_release_number_is_unknown(self):
         t = self.transcript(first='{"version":"next"}\n')
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         self.assertIn("yields no fact", self.report())
 
     def test_a_readable_transcript_is_reviewed(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         self.report()
         self.assertTrue(self.claude_calls.exists())
 
     def test_a_missing_transcript_path_is_skipped(self):
-        self.tools(flagged=self.flagged(self.cfg / "projects/none.jsonl"))
+        self.tools(flagged=self.flagged_doc(self.cfg / "projects/none.jsonl"))
         self.assertIn("No session flagged", self.report())
 
     def test_a_failed_claude_run_is_a_failed_line_not_a_dropped_section(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         stub(self.stubs / "claude", "echo oops >&2; exit 4\n")
         text = self.report()
         self.assertIn("## Session aaaa1111", text)
@@ -254,7 +254,7 @@ class Transcript(Retro):
 class Edges(Retro):
     def test_claude_exit_0_with_is_error_is_a_failed_line(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         stub(self.stubs / "claude", js({"is_error": True, "subtype": "error_max_budget_usd", "result": "spent"}))
         text = self.report()
         self.assertIn("Failed: exit 0", text)
@@ -262,43 +262,104 @@ class Edges(Retro):
 
     def test_one_reviewed_model_adds_no_revisit_line(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t), reviewed={"schema": 1, "models": ["a"]})
+        self.tools(flagged=self.flagged_doc(t), reviewed={"schema": 1, "models": ["a"]})
         self.assertNotIn("Harness reviewed on", self.report())
 
     def test_an_older_greenbelay_has_no_reviewed_query(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t), reviewed=None)
+        self.tools(flagged=self.flagged_doc(t), reviewed=None)
         text = self.report()
         self.assertNotIn("Harness reviewed on", text)
         self.assertIn("## Time to done", text)
 
     def test_relais_exit_2_blanks_its_column_only(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         stub(self.stubs / "relais", "exit 2\n")
         self.assertIn("relais is older than 0.62.0", self.report())
 
     def test_a_missing_skill_is_a_skipped_line(self):
         t = self.transcript()
-        self.tools(flagged=self.flagged(t))
+        self.tools(flagged=self.flagged_doc(t))
         (self.cfg / "skills/retro/SKILL.md").unlink()
         text = self.report()
         self.assertIn("Skipped: the retro skill is not installed", text)
         self.assertFalse(self.claude_calls.exists())
 
     def test_run_prints_the_report_path(self):
-        self.tools(flagged=self.flagged(None))
+        self.tools(flagged=self.flagged_doc(None))
         done = self.run_script()
         self.assertEqual(done.stdout.strip(), str(next(self.out.glob("*.md"))))
 
     def test_an_unwritable_report_dir_exits_1(self):
-        self.tools(flagged=self.flagged(None))
+        self.tools(flagged=self.flagged_doc(None))
         self.out.mkdir()
         self.out.chmod(0o500)
         self.addCleanup(self.out.chmod, 0o700)
         if os.access(self.out, os.W_OK):
             self.skipTest("running as a user who can write anywhere")
         self.assertEqual(self.run_script().returncode, 1)
+
+
+class Limits(Retro):
+    def many(self, count):
+        rows = []
+        for n in range(count):
+            t = self.transcript(name=f"sess{n}000")
+            rows.append({"session": f"sess{n}000", "deny": 1, "advise": 0, "total": 1, "transcript": str(t)})
+        return rows
+
+    def test_at_most_three_sessions_are_reviewed(self):
+        self.tools(flagged=self.flagged_doc(None) | {"sessions": self.many(4)})
+        self.report()
+        self.assertEqual(self.claude_calls.read_text().count("called"), 3)
+
+    def test_an_oversize_transcript_is_skipped_unread(self):
+        t = self.transcript()
+        self.tools(flagged=self.flagged_doc(t))
+        done = self.run_script(RETRO_MAX_BYTES="10")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Skipped: over the 10-byte limit.", next(self.out.glob("*.md")).read_text())
+        self.assertFalse(self.claude_calls.exists())
+
+    def test_the_retro_dirs_own_runs_are_not_reviewed(self):
+        own = self.cfg / "projects" / str(self.out).replace("/", "-").replace(".", "-")
+        own.mkdir(parents=True)
+        t = own / "aaaa1111.jsonl"
+        t.write_text(GOOD_VERSION)
+        self.tools(flagged=self.flagged_doc(t))
+        self.report()
+        self.assertFalse(self.claude_calls.exists())
+
+    def test_a_huge_first_record_does_not_hide_a_later_version(self):
+        t = self.transcript(first='{"pad":"' + "x" * 200000 + '"}\n' + GOOD_VERSION)
+        self.tools(flagged=self.flagged_doc(t))
+        self.report()
+        self.assertTrue(self.claude_calls.exists())
+
+    def test_a_failed_write_leaves_no_temp_file(self):
+        self.tools(flagged=self.flagged_doc(None))
+        self.out.mkdir()
+        self.out.chmod(0o500)
+        self.addCleanup(self.out.chmod, 0o700)
+        if os.access(self.out, os.W_OK):
+            self.skipTest("running as a user who can write anywhere")
+        self.run_script()
+        self.assertEqual([p.name for p in self.out.iterdir()], [])
+
+
+class Arguments(Retro):
+    def test_a_stray_argument_is_a_usage_error(self):
+        for args in (["run", "--bogus"], ["install", "extra"]):
+            done = self.run_script(*args, RETRO_OS="Darwin")
+            self.assertEqual(done.returncode, 2, args)
+        self.assertFalse((self.tmp / "agents").exists())
+
+    def test_help_after_a_subcommand_runs_nothing(self):
+        done = self.run_script("install", "--help", RETRO_OS="Darwin")
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("usage: retro-weekly", done.stdout)
+        self.assertFalse((self.tmp / "agents").exists())
 
 
 class Launchctl(Retro):
