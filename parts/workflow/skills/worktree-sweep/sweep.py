@@ -38,7 +38,7 @@ else: ten such worktrees, 2.9 GB, on the day. Now a worktree whose HEAD is an
 ancestor of origin/<base>, with a clean tree, is SWEEP by content -- removing
 it loses nothing. Uncommitted edits to CLAUDE.md / AGENTS.md (generated agent
 guidance) do not count as work; they are discarded at removal. A worktree
-whose HEAD moved within MIN_IDLE_HOURS is still held: an agent that just ran
+whose HEAD moved within MIN_IDLE_MINUTES is still held: an agent that just ran
 `worktree add -b feat/x origin/main` has a HEAD on base and no edits yet.
 """
 
@@ -86,8 +86,11 @@ SWEEP, HOLD, UNKNOWN = "SWEEP", "HOLD", "UNKNOWN"
 # are generated agent guidance, not work; they are discarded at removal.
 DROPPABLE_DIRTY = {"CLAUDE.md", "AGENTS.md"}
 # A HEAD that moved more recently than this may be a task that just started
-# from origin/<base> and has not committed yet; the content gate holds it.
-MIN_IDLE_HOURS = 24
+# from origin/<base> and has not edited yet; the content gate holds it. The
+# window between `worktree add` and a first edit is minutes, so 30 is enough:
+# a longer wait only kept finished work on disk (24 h held 85 merged
+# worktrees on 2026-12-12).
+MIN_IDLE_MINUTES = 30
 
 # A forge that is down costs FORGE_TIMEOUT * retries *per branch*. With seven
 # worktrees on one host that is minutes of dead waiting for an answer already
@@ -615,8 +618,8 @@ def amont_push_leftover(wt: Worktree, repo: Repo):
     wt.verdict, wt.reason = SWEEP, f"dead amont push rehearsal (pid {pid}), HEAD on {refs}"
 
 
-def head_idle_hours(wt: Worktree) -> float | None:
-    """Hours since this worktree's HEAD last moved (its reflog, else HEAD).
+def head_idle_minutes(wt: Worktree) -> float | None:
+    """Minutes since this worktree's HEAD last moved (its reflog, else HEAD).
     Not the index: `git status` rewrites it, so this tool would reset it."""
     ok, gitdir = git(wt.path, "rev-parse", "--absolute-git-dir")
     if not ok or not gitdir:
@@ -624,7 +627,7 @@ def head_idle_hours(wt: Worktree) -> float | None:
     for name in ("logs/HEAD", "HEAD"):
         p = Path(gitdir) / name
         if p.exists():
-            return (time.time() - p.stat().st_mtime) / 3600
+            return (time.time() - p.stat().st_mtime) / 60
     return None
 
 
@@ -657,14 +660,14 @@ def content_gate(wt: Worktree, repo: Repo) -> bool:
             wt.verdict, wt.reason = HOLD, f"detached HEAD {wt.head[:12]} not on origin/{repo.base}"
             return True
         return False
-    idle = head_idle_hours(wt)
+    idle = head_idle_minutes(wt)
     if idle is None:
         wt.verdict, wt.reason = UNKNOWN, "could not read the HEAD reflog age"
         return True
-    if idle < MIN_IDLE_HOURS:
+    if idle < MIN_IDLE_MINUTES:
         if wt.branch is None:
             wt.verdict = HOLD
-            wt.reason = f"{where}, but HEAD moved {idle:.0f}h ago (< {MIN_IDLE_HOURS}h)"
+            wt.reason = f"{where}, but HEAD moved {idle:.0f} min ago (< {MIN_IDLE_MINUTES} min)"
             return True
         return False  # a fresh task branch: let the PR gates speak
     wt.verdict = SWEEP
