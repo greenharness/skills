@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/scheduled-retro/t04-move-the-retro
 repos: [skills]
 adrs: [ADR-0107]
@@ -73,16 +73,29 @@ reads every harness tool only through that tool's published query.
 
 ## Phases
 
-- [ ] Phase 1 — the script and its tests: `tools/retro-weekly/retro-weekly`, `tests/test_retro_weekly.py`, `scripts/check.sh` (`sh -n` on the script)
-- [ ] Phase 2 — the release assets: `.github/workflows/release.yaml`, `README.md`. The check step unpacks only the skills tarball and asserts each retro tarball holds exactly `retro-weekly`, executable.
+- [x] Phase 1 — the script and its tests: `tools/retro-weekly/retro-weekly`, `tests/test_retro_weekly.py`, `scripts/check.sh` (`sh -n` on the script)
+- [x] Phase 2 — the release assets: `.github/workflows/release.yaml`, `README.md`. The check step unpacks only the skills tarball and asserts each retro tarball holds exactly `retro-weekly`, executable.
 
 ## Verification
 
-- `python3 -m unittest discover -s tests` passes; `./scripts/check.sh` exits 0.
-- A run into a scratch `RETRO_DIR` with the real tools, compared with the
-  last report of the old script: same `##` headings.
-- The release's tarball for this machine holds exactly `retro-weekly`
-  (executable) and its sha256 matches `SHA256SUMS`.
+- `python3 -m unittest discover -s tests` → 39 retro tests, whole suite 214+, all OK (observed).
+  `./scripts/check.sh` → exit 0, 25 checks passed.
+- A run with this machine's real tools into `RETRO_DIR=/tmp/retro-t04` → exit 0; headings
+  `## Time to done` (a real table) and `## Candidate rulings`; the sessions line reads
+  "greenbelay has no flagged-sessions query", because the installed greenbelay predates the
+  query (greenbelay#455, unreleased here). The old report 2026-12-07 has the same two headings
+  plus its session sections.
+- PATH without greenbelay → exit 0, the "not installed" line (test). A transcript with no
+  dotted `version` → a `Skipped:` line, `claude` not run (test). `install` on Linux → exit 1,
+  no plist (test).
+- After the tag, not before: the release's tarball for this machine holds exactly
+  `retro-weekly` (executable) and its sha256 matches `SHA256SUMS`; recorded in the PR that
+  pins it.
+
+## Implementation review
+
+- implementation-review (opus): round 1 approve-with-changes (README splice, per-line transcript read, names, unticked phases: all fixed); fresh round on the final tree approve-with-changes (name the rulings read: fixed); Delta approve.
+- code-review unix, backend, lang:python, platform (sonnet): approve-with-changes in round 1, approve or approve-with-changes in the Delta; stop_claude does not `wait` after `kill` (deliberate: the work dir is removed either way); `sort`/`uniq` stay in the claude allowlist (deliberate: carried from the dotfiles script).
 
 ## Rollback
 
