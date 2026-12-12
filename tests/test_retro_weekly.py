@@ -11,7 +11,6 @@ import shutil
 import signal
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -351,11 +350,14 @@ class Limits(Retro):
     def test_term_while_claude_runs_exits_143_and_leaves_nothing(self):
         session_file = self.transcript()
         self.tools(flagged=self.flagged_doc(session_file))
-        stub(self.stubs / "claude", "exec sleep 30\n")
+        # The stub says it is running through a FIFO: the test blocks on it, no timed wait.
+        started = self.sandbox / "started"
+        os.mkfifo(started)
+        stub(self.stubs / "claude", f"echo up > '{started}'\nexec sleep 30\n")
         proc = subprocess.Popen(
             ["/bin/sh", str(SCRIPT)], env=self.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        time.sleep(3)
+        started.read_text(encoding="utf-8")
         proc.send_signal(signal.SIGTERM)
         self.assertEqual(proc.wait(timeout=10), 143)
         self.assertEqual(list(self.out.iterdir()), [])
