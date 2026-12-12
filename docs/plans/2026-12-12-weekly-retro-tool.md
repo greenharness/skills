@@ -94,7 +94,7 @@ reads every harness tool only through that tool's published query.
 
 ## Implementation review
 
-- implementation-review (opus): round 1 approve-with-changes (README splice, per-line transcript read, names, unticked phases: all fixed); fresh round on the final tree approve-with-changes (name the rulings read: fixed); Delta approve.
+- implementation-review (opus): round 1 approve-with-changes (README splice, per-line transcript read, names, unticked phases: all fixed); fresh round on the final tree approve-with-changes (name the rulings read: fixed); Delta approve; final Delta (TERM reaping) approve-with-changes: the TERM test also passes before the fix, and a missing started FIFO would hang it (deliberate: it checks exit 143 and an empty report dir; the reap itself is by construction).
 - code-review unix, backend, lang:python, platform (sonnet): approve-with-changes in round 1, approve or approve-with-changes in the Delta; stop_claude does not `wait` after `kill` (deliberate: the work dir is removed either way); `sort`/`uniq` stay in the claude allowlist (deliberate: carried from the dotfiles script).
 
 ## Rollback
