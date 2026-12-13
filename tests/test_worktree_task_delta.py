@@ -20,7 +20,7 @@ class DeltaEndsTheRounds(unittest.TestCase):
         self.step = step_six()
 
     def test_delta_findings_never_start_round_one(self):
-        self.assertIn("A Delta's `approve-with-changes` ends the rounds", self.step)
+        self.assertIn("A Delta's `approve-with-changes` ends the rounds**, for each seat", self.step)
         self.assertIn("its findings never start a round 1", self.step)
 
     def test_one_commit_per_round(self):
@@ -31,20 +31,23 @@ class DeltaEndsTheRounds(unittest.TestCase):
 
     def test_confirming_delta_on_the_interdiff(self):
         self.assertIn(
-            "**confirming Delta**: one more Delta on `review-brief --interdiff <head>`, "
+            "Every fix of a Delta's findings gets the **confirming Delta**: "
+            "one more Delta on `review-brief --interdiff <head>`, "
             "never a fresh round 1",
             self.step,
         )
 
     def test_correctness_defect_goes_to_the_person(self):
         self.assertIn("Nothing fixed after it is reviewed again", self.step)
-        self.assertIn("(a doctest, a directive, a false claim), goes to the person", self.step)
+        self.assertIn("any finding it raises beyond cosmetic style or placement", self.step)
+        self.assertIn("a doctest, a directive, a false claim) goes to the person", self.step)
 
     def test_plan_only_fix_needs_no_pass(self):
         self.assertIn("A fix confined to `docs/plans/` needs no pass at all", self.step)
 
-    def test_bound_still_stands(self):
-        self.assertIn("There is no third pass", self.step)
+    def test_confirming_delta_is_the_bound_exception(self):
+        exception = self.step.index("the one exception to the bound below")
+        self.assertLess(exception, self.step.index("There is no third pass"))
 
 
 if __name__ == "__main__":
