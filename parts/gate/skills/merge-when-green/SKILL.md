@@ -46,7 +46,7 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
 
 1c. **Choose the path.** A GitHub PR in `maintenance` mode on a repository with CI takes the **One call** below (`greengate ship`). These take the **Manual path** (steps 2 to 6) instead: a Forgejo, Gitea or GitLab remote (`greengate ship` merges on Forgejo only once `greengate.ship.forgejo-merge` has had one real merge), an `rnd` PR (R&D branch), a docs-only PR the 1b exemption covers, and a `ship` run that exited 1.
 
-**One call: `greengate ship`.** Read step 2b first (it stays prose). Then run, alone in its command, in the foreground:
+**One call: `greengate ship`.** Read step 2b first (it stays prose). Then run, alone in its command:
 
 ```bash
 greengate ship <n>
@@ -58,9 +58,9 @@ It polls the head sha's checks to a deadline (`--wait SECONDS`, default 3600; th
 | ---- | ------- | -- |
 | 0 | Merged and verified (or already merged) | Read `live:`; if the checkout did not fast-forward, run step 6's manual fast-forward. Then step 7 (handoff). |
 | 10 | A check is red; nothing merged | Read the failing job's log, fix in the worktree (worktree-task F2 budget, then F1). Never merge by hand. |
-| 11 | Checks pending at the deadline, blocked or unreadable; nothing merged | Report the check, then run `greengate ship <n>` again (every rerun, also after exit 12, counts toward a total of 3); after that read the PR with `gh pr view <n>` and report why. Never merge by hand. |
+| 11 | Checks pending at the deadline, blocked or unreadable, or the PR could not be re-read before the merge; nothing merged | Report the check, then run `greengate ship <n>` again (every rerun, also after exit 12, counts toward a total of 3); after that read the PR with `gh pr view <n>` and report why. Never merge by hand. |
 | 12 | Not mergeable: closed, conflicting, head moved, merged at another head, or the forge rejected the merge | Read `why:`. A conflict: resolve in the worktree (worktree-task F1), push, ship again. A moved head: ship again. A foreign merge or a rejection: report it. |
-| 13 | Outcome unknown: the merge was requested and could not be read back | Read the PR with `gh pr view <n> --json state,mergeCommit` before anything else. Never run `ship` blindly twice. |
+| 13 | Outcome unknown: the merge was requested and could not be read back, or the PR does not read as merged | Read the PR with `gh pr view <n> --json state,mergeCommit` before anything else. Never run `ship` blindly twice. |
 | 1 | Environment or credential failure, or no PR found | Report the `why:` line, check with `gh pr view <n>` that the PR is not already merged, then follow the **Manual path**. |
 | 2 | Usage error | Run `greengate ship --help`: a missing subcommand means greengate is too old, so follow the **Manual path** and report it; otherwise fix the arguments. |
 | 130, 143 | Interrupted before the merge request; nothing merged | Report; run again if still wanted. |
