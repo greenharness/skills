@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -43,3 +43,18 @@ worktree with a `bash` → `cargo` tree in it is held and one with an orphaned
 `rust-analyzer` is removed, and f108's line is corrected; or the sweep keeps
 stopping them, and the Resolution says how a long job keeps its worktree
 (today: an untracked file, which the content gate reads as edits).
+
+## Resolution
+
+gist: the sweep holds a worktree a non-leftover job runs in (`a live job runs here`), for up to 24 h.
+
+`session_verdict` now holds when an unprotected process is rooted in the
+worktree, class `process`, not a language server, not an idle interactive
+shell, and younger than `JOB_HOLD_HOURS` (24). A `bash` → `cargo` tree is
+held; an orphaned `rust-analyzer` or an idle shell is not, and a job older
+than 24 h is stopped as a leftover, so a forgotten dev server cannot pin a
+worktree (the 2026-10-29 swap incident). A job that must outlive 24 h keeps
+its worktree by being restarted or by raising `JOB_HOLD_HOURS`. Tests:
+`tests/test_sweep_live_job.py`; docs: `worktree-sweep/SKILL.md`. The line in
+relais follow-ups f108's Resolution lives in the relais repository: it is
+true for jobs under 24 h and should say so there (not edited from here).

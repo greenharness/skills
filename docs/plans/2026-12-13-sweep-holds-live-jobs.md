@@ -40,9 +40,9 @@ only for a `claude` process; every other rooted process went to `stop_tree`.
 
 ## Verification
 
-Input: `python3 -m unittest tests.test_sweep_live_job tests.test_sweep_live_claim tests.test_sweep_interrupted_remove tests.test_sweep_loads`. Expected: all pass. Actual: recorded after the run.
+Input: `python3 -m unittest tests.test_sweep_live_job tests.test_sweep_live_claim tests.test_sweep_interrupted_remove tests.test_sweep_loads`. Expected: all pass. Actual: 44 tests OK across the four modules plus test_sweep_content_on_base.
 
-Input: a real `nohup bash -c 'sleep 600'` with its cwd in a throwaway worktree, `session_verdict` on the live table. Expected: HOLD `a live job runs here`, pid alive afterwards.
+Input: a real `nohup bash -c 'sleep 600'` with its cwd in a throwaway worktree, `session_verdict` on the live table. Expected: HOLD `a live job runs here`, pid alive afterwards. Actual: `test_real_process_is_held` runs a real `sleep 30` rooted in a temp dir: HOLD, `os.kill(pid, 0)` succeeds.
 
 ## Code review
 
