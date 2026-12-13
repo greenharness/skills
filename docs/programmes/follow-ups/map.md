@@ -26,7 +26,7 @@ worth doing. Reached when no ticket here is open.
 - [t04](t04-browser-check-runner-fault-paths.md): all three runner fault
   paths fixed, each with a test that failed first. The late-fault test
   runs only where Playwright 1.60.0 is cached; that gap is
-  [t11](t11-browser-check-late-fault-test-in-ci.md).
+  [t13](t13-browser-check-late-fault-test-in-ci.md).
 
 ## Handoff
 
@@ -34,7 +34,7 @@ worth doing. Reached when no ticket here is open.
 each goes in its repository's greenrack sweep.
 
 2026-12-13, fold of t04 (PR #89, merged): t04 closed. Its Resolution
-filed no ticket of its own; the late-fault test gap is t11. The five
+filed no ticket of its own; the late-fault test gap is t13. The five
 sibling tickets' `repos` named `greenharness-skills`, which
 `relais programme check` refuses, so each now reads `skills`, the
 checkout's name (t04's Resolution notes the siblings still failed).
@@ -57,7 +57,11 @@ checkout's name (t04's Resolution notes the siblings still failed).
   a low-priority test rename.
 - Repos: the tickets named `greenharness-skills`, which is not this checkout's name, so
   `relais programme check` failed on all of them. Now `repos = ["skills"]`, as t04 has.
-- Filed 2026-12-13 from t04's Resolution: [t11](t11-browser-check-late-fault-test-in-ci.md),
+- 2026-12-13, fold of t05: closed. PR #87 merged (`6e46a42`); `create-verify-skill`'s
+  Launch waits on CPU progress. Filed from its final answer: [t11](t11-skill-md-long-lines.md),
+  two long lines in `SKILL.md` left unwrapped; [t12](t12-verify-launch-test-fails-on-old-text.md),
+  no check yet that the new test fails on the old text.
+- Filed 2026-12-13 from t04's Resolution: [t13](t13-browser-check-late-fault-test-in-ci.md),
   ready.
 
 ## Not yet specified
