@@ -67,8 +67,18 @@ ignored, add a negation for the skill's directory in the same change.
 ### Launch
 
 - The command from an empty data directory, and the readiness signal from
-  step 1. Fail non-zero when it is not met within a deadline of 60 s or
-  more: the first execution of a fresh binary can be slow.
+  step 1. Fail non-zero when it is not met, but wait on progress, not a
+  fixed wall deadline: a start is a fixed amount of CPU work, so its wall
+  time follows the host's load (duro-app: 30 s at load 9, 170 s at load
+  220), and a fixed deadline mistakes a busy host for a server that never
+  started. Sample the CPU time of the server's process group (`ps -o time=`
+  over its members) and fail as `stalled` when it gains under 2 CPU-s in
+  30 s; also cap the wait below the Bash tool's 600 s ceiling, leaving room
+  for one more wait pass and the teardown, so a capped Launch still tears
+  down. The skill tells callers to run Launch with the Bash `timeout` at
+  600000 (or in the background): a tool timeout SIGKILLs the launcher before
+  it can tear down. A fixed deadline of 60 s or more is enough only when
+  the start is not CPU-bound, and the skill says why.
 - Non-interactive: `CI=1 NO_COLOR=1`, a free port (bind port 0, read it
   back, and retry Launch once on a new port if the bind then fails), no
   prompt that can stall. Output goes to a log file, never to the session.
