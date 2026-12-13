@@ -47,6 +47,10 @@ each goes in its repository's greenrack sweep.
   a low-priority test rename.
 - Repos: the tickets named `greenharness-skills`, which is not this checkout's name, so
   `relais programme check` failed on all of them. Now `repos = ["skills"]`, as t04 has.
+- 2026-12-13, fold of t05: closed. PR #87 merged (`6e46a42`); `create-verify-skill`'s
+  Launch waits on CPU progress. Filed from its final answer: [t11](t11-skill-md-long-lines.md),
+  two long lines in `SKILL.md` left unwrapped; [t12](t12-verify-launch-test-fails-on-old-text.md),
+  no check yet that the new test fails on the old text.
 
 ## Not yet specified
 
