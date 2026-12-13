@@ -3,7 +3,7 @@ type = "task"
 mode = "afk"
 status = "open"
 blocked_by = []
-repos = ["greenharness-skills"]
+repos = ["skills"]
 +++
 # Should the worktree sweep hold a worktree a live job runs in
 
