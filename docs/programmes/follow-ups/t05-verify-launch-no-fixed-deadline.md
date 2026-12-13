@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["greenharness-skills"]
 +++
@@ -28,3 +28,9 @@ slow, busy host is not taken for a server that never started?
 Either `create-verify-skill` tells a generated Launch to wait on progress
 (the signal, its floor, a cap below the Bash ceiling, the timeout callers
 must set), with a test, or the reason a fixed deadline is enough.
+
+## Resolution
+
+gist: `create-verify-skill` now tells a generated Launch to wait on CPU progress (stalled below 2 CPU-s in 30 s, cap under the 600 s Bash ceiling, callers set timeout 600000); a fixed deadline stays only for starts that are not CPU-bound.
+
+Pinned by `test_launch_waits_on_progress` in `tests/test_create_verify_skill.py`.
