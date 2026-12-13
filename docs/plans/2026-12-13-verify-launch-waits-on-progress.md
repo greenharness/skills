@@ -26,4 +26,4 @@ its wall time follows the load (30 s at load 9, 170 s at load 220); a fixed
 
 ## Verification
 
-`python3 -m unittest tests.test_create_verify_skill`.
+Input: `python3 -m unittest tests.test_create_verify_skill`. Expected: `test_launch_waits_on_progress` passes on HEAD (it needs the new text). Actual: 11 tests OK.

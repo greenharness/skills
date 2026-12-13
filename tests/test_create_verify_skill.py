@@ -88,13 +88,13 @@ class Generator(unittest.TestCase):
     def test_launch_waits_on_progress(self):
         """Launch waits on CPU progress, not a fixed deadline (follow-ups t05)."""
         for needle in (
-            "wait on progress, not a\n  fixed wall deadline",
-            "fail as `stalled` when it gains under 2 CPU-s in\n  30 s",
+            "wait on progress, not a fixed wall deadline",
+            "fail as `stalled` when it gains under 2 CPU-s in 30 s",
             "cap the wait below the Bash tool's 600 s ceiling",
-            "`timeout` at\n  600000",
+            "`timeout` at 600000",
         ):
             with self.subTest(needle):
-                self.assertIn(needle, self.text)
+                self.assertIn(needle, " ".join(self.text.split()))
 
     def test_no_machine_specific_text(self):
         for needle in ("/Users/", "homelab", "daddyshome"):
