@@ -40,6 +40,13 @@ each goes in its repository's greenrack sweep.
   ready.
 - Filed 2026-12-13 from relais-modularise t25: [t07](t07-sweep-kills-live-jobs-in-worktree.md),
   ready.
+- 2026-12-13, fold of t06: closed. PR #88 merged (`be236d5`); `merge-when-green` now
+  calls `greengate ship`. Filed from its Resolution: [t08](t08-merge-when-green-ship-measure.md),
+  the 14-day measure, due 2026-12-27; [t09](t09-merge-when-green-forgejo-ship.md), Forgejo
+  stays manual until `greengate.ship.forgejo-merge` has merged once; [t10](t10-merge-when-green-test-name.md),
+  a low-priority test rename.
+- Repos: the tickets named `greenharness-skills`, which is not this checkout's name, so
+  `relais programme check` failed on all of them. Now `repos = ["skills"]`, as t04 has.
 
 ## Not yet specified
 

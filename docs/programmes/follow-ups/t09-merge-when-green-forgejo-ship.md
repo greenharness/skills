@@ -1,0 +1,28 @@
++++
+type = "task"
+mode = "afk"
+status = "open"
+blocked_by = []
+repos = ["skills"]
++++
+# Should merge-when-green send Forgejo PRs through greengate ship
+
+## Question
+
+Filed from t06's Resolution. `merge-when-green` keeps Forgejo PRs on the curl
+recipe until `greengate.ship.forgejo-merge` has had one real merge. Once it
+has, should the skill's step 1c send Forgejo PRs to `greengate ship <n>` too,
+with the same exit-code table as GitHub PRs?
+
+## Look at
+
+- `parts/gate/skills/merge-when-green/SKILL.md`: step 1c and the "stays
+  manual" list.
+- greengate `docs/ship.md`: whether `greengate.ship.forgejo-merge` is on and
+  whether it has merged a Forgejo PR for real.
+
+## Answer looks like
+
+Either the skill sends Forgejo maintenance PRs to `greengate ship`, with a
+test pinning the text, or the reason Forgejo stays on the curl recipe. Holds
+until the flag has merged once: do not pick this up before then.
