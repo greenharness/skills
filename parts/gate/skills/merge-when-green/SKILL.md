@@ -44,6 +44,29 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
 
    Say in the report which exemption applied and why, in one line. Exemption is a per-PR judgement: the next PR in the same repository is checked again.
 
+1c. **Choose the path.** A GitHub PR in `maintenance` mode on a repository with CI takes the **One call** below (`greengate ship`). These take the **Manual path** (steps 2 to 6) instead: a Forgejo, Gitea or GitLab remote (`greengate ship` merges on Forgejo only once `greengate.ship.forgejo-merge` has had one real merge), an `rnd` PR (R&D branch), a docs-only PR the 1b exemption covers, and a `ship` run that exited 1.
+
+**One call: `greengate ship`.** Read step 2b first (it stays prose). Then run, alone in its command, in the foreground:
+
+```bash
+greengate ship <n>
+```
+
+It polls the head sha's checks to a deadline (`--wait SECONDS`, default 3600; the Bash tool caps a foreground call at 600 s, so run it in the background and read its result when it exits, or pass `--wait 540` and run it again on exit 11), judges them, merges with a merge commit pinned to the judged sha, verifies the merge and fast-forwards the live checkout. Never run `gh pr merge` or `--auto` beside it, and never merge by hand on any exit but a reasoned 1. Standard output is one line on success (`merged #<n> <sha7>; live: <state>`); standard error carries `why:` and `next:` lines. Act on the exit code:
+
+| Exit | Meaning | Do |
+| ---- | ------- | -- |
+| 0 | Merged and verified (or already merged) | Read `live:`; if the checkout did not fast-forward, run step 6's manual fast-forward. Then step 7 (handoff). |
+| 10 | A check is red; nothing merged | Read the failing job's log, fix in the worktree (worktree-task F2 budget, then F1). Never merge by hand. |
+| 11 | Checks pending at the deadline, blocked or unreadable; nothing merged | Report the check, then run `greengate ship <n>` again (every rerun, also after exit 12, counts toward a total of 3); after that read the PR with `gh pr view <n>` and report why. Never merge by hand. |
+| 12 | Not mergeable: closed, conflicting, head moved, merged at another head, or the forge rejected the merge | Read `why:`. A conflict: resolve in the worktree (worktree-task F1), push, ship again. A moved head: ship again. A foreign merge or a rejection: report it. |
+| 13 | Outcome unknown: the merge was requested and could not be read back | Read the PR with `gh pr view <n> --json state,mergeCommit` before anything else. Never run `ship` blindly twice. |
+| 1 | Environment or credential failure, or no PR found | Report the `why:` line, check with `gh pr view <n>` that the PR is not already merged, then follow the **Manual path**. |
+| 2 | Usage error | Run `greengate ship --help`: a missing subcommand means greengate is too old, so follow the **Manual path** and report it; otherwise fix the arguments. |
+| 130, 143 | Interrupted before the merge request; nothing merged | Report; run again if still wanted. |
+
+**Manual path** (steps 2 to 6): for Forgejo and the other cases in 1c, and the fallback when `ship` exits 1. `greengate ship` does steps 2, 3, 4, 5 and 6 itself.
+
 2. **Poll checks to completion — as a loop you can watch, not a single blind wait.** `gh run watch --exit-status` is unreliable (it has returned exit 0 for runs that actually concluded `failure` — see `~/.claude/CLAUDE.md` § Before pushing). Poll the PR's checks directly instead:
    ```bash
    gh pr checks <n> --repo <owner>/<repo>
