@@ -89,6 +89,10 @@ worktree-task F4b step 6 gains one rule after the Delta sentence:
 `FAILED (failures=6, errors=1)`, every test red, then the file was restored.
 `python3 -m unittest discover tests` ran 253 tests OK in 403 s.
 
+**Observed (2026-12-13, on 6696b98, after CI's content scan refused the
+ADR id in SKILL.md):** `./scripts/check.sh` exit 0, no machine-specific
+match, 253 tests OK.
+
 ## Decision log
 
 - 2026-12-13 — skill rule, not hook or gate: the hook already binds per
@@ -103,6 +107,7 @@ worktree-task F4b step 6 gains one rule after the Delta sentence:
 ## Implementation review
 
 - implementation-review (opus): approve-with-changes, then Delta approve-with-changes. Fixed: every fix of a Delta's findings gets the confirming Delta; the Delta's plan-only findings land here (22k + 22k, 57 s).
+- implementation-review (opus), on the CI fix 6696b98: approve (21k, 24 s); finding fixed: the `check.sh` run recorded.
 - backend (sonnet): approve-with-changes, then Delta approve. Fixed: non-cosmetic findings go to the person, "for each seat", an order test. Deliberate: "ends the rounds" stays, its exception named first (18k + 14k, 28 s).
 
 <!-- panel: repos=skills adds= reviewers=backend,lang:python,codex body-sha=c36dda6c0eac -->
