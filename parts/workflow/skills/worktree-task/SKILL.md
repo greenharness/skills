@@ -422,7 +422,26 @@ below names one of them.
      `implementation-review` itself: then no round and no delta is due. Never
      launch a round to find out whether a pass carries; the push answers (F1).
      A resumed profile round may omit its `Profile:` line; it keeps its
-     launch's. There is no
+     launch's.
+     **A Delta's `approve-with-changes` ends the rounds**, for each seat:
+     its findings never start a round 1. Each round's fixes land as one
+     commit, so the gate runs once per round (a lone wording fix is its
+     own commit). A wording finding rides with another fix when there is
+     one; else it is fixed when the comment states something false, and
+     recorded `deliberate: wording, after the Delta` when it is style or
+     placement. Every fix of a Delta's findings gets the **confirming
+     Delta**: one more Delta on `review-brief --interdiff <head>`, never a
+     fresh round 1, and the one exception to the bound below. Nothing
+     fixed after it is reviewed again, so any finding it raises beyond
+     cosmetic style or placement (a `rework`, a missed case, a defect in
+     code, a comment, documentation or an instruction: a doctest, a
+     directive, a false claim) goes to the person with the marked question
+     below. A cosmetic finding is named deliberate, or the plan text is
+     corrected (`docs/plans/` only): it starts no pass.
+     A fix confined to `docs/plans/` needs no pass at all: the push
+     carries the review by patch, and the commit gate and CI skip a
+     plan-only tree. A comment-only code fix still changes the patch and runs
+     the gate, since a comment can be a doctest or a directive. There is no
      third pass: a `rework` that survives the Delta goes to the person with
      a **marked** AskUserQuestion — its text starts with
      `[implementation-review <repo>@<sha64>]` (the full id from
