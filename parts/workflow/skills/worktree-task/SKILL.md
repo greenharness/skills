@@ -439,8 +439,8 @@ below names one of them.
      below. A cosmetic finding is named deliberate, or the plan text is
      corrected (`docs/plans/` only): it starts no pass.
      A fix confined to `docs/plans/` needs no pass at all: the push
-     carries the review by patch, and the commit gate and CI skip it
-     (ADR-0035). A comment-only code fix still changes the patch and runs
+     carries the review by patch, and the commit gate and CI skip a
+     plan-only tree. A comment-only code fix still changes the patch and runs
      the gate, since a comment can be a doctest or a directive. There is no
      third pass: a `rework` that survives the Delta goes to the person with
      a **marked** AskUserQuestion — its text starts with
