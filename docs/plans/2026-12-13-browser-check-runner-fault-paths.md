@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t04-browser-check-runner-fault-paths
 repos: [skills]
 adrs: []
@@ -89,7 +89,7 @@ signal, and a `.stale-*` aside left by a crash is swept at the next install.
 
 ## Phases
 
-- [ ] Phase 1 — three fixes, each with a test that fails first:
+- [x] Phase 1 — three fixes, each with a test that fails first:
   `parts/workflow/skills/browser-check-runner/run.mjs`,
   `parts/workflow/skills/browser-check-runner/SKILL.md`,
   `tests/test_browser_check.py`,
@@ -114,5 +114,30 @@ Each test is written and run red on `origin/main`'s `run.mjs` before the fix:
   `browser-check/` empty.
 - `SKILL.md` names `fault after the report` and the exit 2 cleanup.
 - `scripts/check.sh` exits 0.
+
+Observed (input → expected → actual):
+
+- Late fault → exit 0, report, stderr line → red on `origin/main`'s runner
+  (`'fault after the report' not found in ''`); green on the branch.
+- Fault before a report → exit 2, empty stdout, nothing left, npm gone → red
+  on `origin/main` (`['playwright-1.60.0.tmp-a6mPBy'] != []`; with pipes the
+  leaked `sleep` held stderr open for the full 60 s); green on the branch.
+- Stale aside → `browser-check/` empty → red on `origin/main`
+  (`['playwright-1.60.0.stale-99999'] != []`); green on the branch.
+- `SKILL.md` → `test_exit_status_names_the_fault_paths` green.
+- `tests/test_browser_check.py` → 23 of 23 pass (the Playwright page tests
+  ran, not skipped); `scripts/check.sh` → exit 0, 226 tests OK.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; Delta approve-with-changes: phase ticked and results recorded here; `fault during shutdown` to stderr; `repos` fix named in the Resolution.
+- backend (sonnet): approve-with-changes; Delta approve-with-changes: exit code set at shutdown start, one stderr line. Deliberate: `read_pid` None on a half-written pidfile (echo runs before the fault can fire).
+- lang:python (sonnet): approve-with-changes, Delta approve: helpers moved and hardened. Deliberate: SKILL assertion pins only the phrase.
+- lang:typescript (sonnet): approve-with-changes, Delta approve: explicit fallback, JSDoc on `phase`. Tokens: 33k+30k opus, 27k+16k, 18k+14k, 25k+14k sonnet.
+
+## Decision log
+
+- 2026-12-13 — `phase = "reported"` is set right after the write, as planned: no fault callback can run between the synchronous call and the next line (backend's round-2 low, carried).
+- 2026-12-13 — this ticket's `repos` corrected to `skills`; the sibling tickets keep `greenharness-skills`, not this ticket's to change.
 
 <!-- panel: repos=skills reviewers=backend,lang:python,lang:typescript body-sha=e6a60f2cb65b -->
