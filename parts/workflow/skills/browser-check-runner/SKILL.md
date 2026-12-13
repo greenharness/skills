@@ -45,11 +45,18 @@ repository). What the function returns is the report's `result`.
   returns a result JSON cannot serialise, or passes `--timeout` (default
   120 s) is a `stepsError` inside the report, still exit 0. `console.log`,
   `console.info` and `console.debug` in a steps module go to stderr, so
-  stdout stays the one JSON report. `shots` lists only files that exist.
+  stdout stays the one JSON report. `shots` lists only files that exist. A
+  fault after the report is printed keeps exit 0 and adds one stderr line,
+  `browser-check-runner: fault after the report: …`.
 - 2: any runner-side failure (bad or unknown arguments, install, browser download,
   import, launch); the reason is on stderr. Treat it as "Playwright failed".
+  An uncaught fault before the report shuts down as a signal does: a running
+  npm is stopped, the unfinished install directory removed, the browser closed.
 - 130 / 143: stopped by SIGINT / SIGTERM; the browser and a running npm are
   closed first, and an unfinished install directory is removed.
+
+An install also removes any `playwright-*.stale-*` directory a crashed run
+left beside the cached install.
 
 ## Render probe
 

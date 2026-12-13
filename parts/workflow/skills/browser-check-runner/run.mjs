@@ -28,7 +28,11 @@ let launching = null;
 let npmChild = null;
 let installDirectory = null;
 let report = null;
-let stepsRunning = false;
+// Where a fault outside any promise chain goes: setup → shutdown(2), steps → stepsError,
+// after-steps → notes, reported → stderr (the report is already on stdout).
+/** @type {"setup" | "steps" | "after-steps" | "reported"} */
+let phase = "setup";
+let shuttingDown = null;
 const STOP_WAIT_SECONDS = 5;
 
 function parseArguments(argv) {
@@ -93,9 +97,29 @@ function runChild(command, args) {
   });
 }
 
+// A crash between the two renames below leaves a `.stale-<pid>` aside. An aside is never read,
+// only removed, so any run may remove any of them, another run's included.
+function sweepStaleAsides(parent) {
+  let names;
+  try {
+    names = fs.readdirSync(parent);
+  } catch {
+    return; // nothing to sweep is not a reason to stop an install
+  }
+  for (const name of names) {
+    if (!name.startsWith("playwright-") || !name.includes(".stale-")) continue;
+    try {
+      fs.rmSync(path.join(parent, name), { recursive: true, force: true });
+    } catch {
+      // another run may be removing the same aside
+    }
+  }
+}
+
 async function installPlaywright(target) {
   const parent = path.dirname(target);
   fs.mkdirSync(parent, { recursive: true });
+  sweepStaleAsides(parent);
   const temporary = fs.mkdtempSync(path.join(parent, `playwright-${PLAYWRIGHT_VERSION}.tmp-`));
   installDirectory = temporary;
   try {
@@ -246,13 +270,13 @@ async function check(options, notes) {
       report.result = (await steps.default(page, { shot })) ?? null;
     }
   };
-  stepsRunning = true;
+  phase = "steps";
   try {
     await withDeadline(run(), options.timeoutSeconds);
   } catch (error) {
     report.stepsError = describe(error);
   } finally {
-    stepsRunning = false;
+    phase = "after-steps";
   }
   report.url = page.url();
   try {
@@ -267,15 +291,29 @@ async function check(options, notes) {
   return report;
 }
 
-async function stopOnSignal(name, code) {
-  process.stderr.write(`${name}: closing the browser\n`);
+// Resolves with what `pending` gives, or with `fallback` after STOP_WAIT_SECONDS.
+function withinStopWait(pending, fallback = undefined) {
+  const timedOut = new Promise((resolve) => setTimeout(() => resolve(fallback), STOP_WAIT_SECONDS * 1000).unref());
+  return Promise.race([pending, timedOut]);
+}
+
+// The one way out of a run that has not printed its report: a signal, or a fault before the report.
+// It stops npm, removes the unfinished install, closes the browser (a pending launch included),
+// each wait bounded, then exits. A second call returns the first one's promise.
+function shutdown(reason, code) {
+  shuttingDown ??= stopEverything(reason, code);
+  return shuttingDown;
+}
+
+async function stopEverything(reason, code) {
+  process.exitCode = code; // kept even if the loop drains during a wait, before process.exit below
+  process.stderr.write(`${reason}: closing the browser\n`);
   const child = npmChild;
   if (child) {
     // the temp install is removed only after npm has stopped writing into it, or after a bounded wait
     const closed = new Promise((resolve) => child.once("close", resolve));
-    const timedOut = new Promise((resolve) => setTimeout(resolve, STOP_WAIT_SECONDS * 1000).unref());
     child.kill("SIGTERM");
-    await Promise.race([closed, timedOut]);
+    await withinStopWait(closed);
   }
   if (installDirectory) {
     try {
@@ -285,14 +323,15 @@ async function stopOnSignal(name, code) {
     }
   }
   try {
-    // a launch still pending is waited for, so its browser is closed too
+    // a launch still pending is waited for, so its browser is closed too; main's own
+    // closeBrowser may close the same browser as the faulted flow unwinds, which is harmless
     const pendingBrowser = browser ?? (launching
-      ? await launching.catch((error) => {
+      ? await withinStopWait(launching.catch((error) => {
         process.stderr.write(`launch failed during stop: ${error.message}\n`);
         return null;
-      })
+      }), null)
       : null);
-    if (pendingBrowser) await pendingBrowser.close();
+    if (pendingBrowser) await withinStopWait(pendingBrowser.close());
   } catch (error) {
     process.stderr.write(`close failed: ${error.message}\n`);
   }
@@ -308,15 +347,19 @@ async function closeBrowser() {
   }
 }
 
-// A fault outside any promise chain: it lands in the report when there is one, else it ends the run with exit 2.
+// A fault outside any promise chain, routed by `phase`.
 function onFault(error) {
-  if (report && stepsRunning) {
+  if (shuttingDown) {
+    process.stderr.write(`browser-check-runner: fault during shutdown: ${describe(error)}\n`);
+  } else if (phase === "steps") {
     report.stepsError ??= describe(error);
-  } else if (report) {
+  } else if (phase === "after-steps") {
     report.notes.push(`unhandled error after the steps: ${describe(error)}`);
+  } else if (phase === "reported") {
+    process.stderr.write(`browser-check-runner: fault after the report: ${describe(error)}\n`);
   } else {
     process.stderr.write(`browser-check-runner: ${describe(error)}\n`);
-    void closeBrowser().finally(() => process.exit(2));
+    void shutdown("fault", 2);
   }
 }
 
@@ -324,8 +367,8 @@ async function main() {
   const options = parseArguments(process.argv.slice(2));
   // stdout carries only the report: a steps module's console output goes to stderr
   console.log = console.info = console.debug = console.error;
-  process.on("SIGINT", () => void stopOnSignal("SIGINT", 130));
-  process.on("SIGTERM", () => void stopOnSignal("SIGTERM", 143));
+  process.on("SIGINT", () => void shutdown("SIGINT", 130));
+  process.on("SIGTERM", () => void shutdown("SIGTERM", 143));
   process.on("unhandledRejection", onFault);
   process.on("uncaughtException", onFault);
   const notes = [];
@@ -342,10 +385,13 @@ async function main() {
     report.stepsError = `result is not JSON-serialisable: ${error.message}`;
     serialised = JSON.stringify(report);
   }
+  if (shuttingDown) return; // a run that finished during a shutdown's wait prints no report
   process.stdout.write(`${serialised}\n`);
+  phase = "reported"; // no fault callback can run between the write call and this line
 }
 
 main().catch((error) => {
+  if (shuttingDown) return; // the shutdown owns the exit and has said why
   process.stderr.write(`browser-check-runner: ${error && error.message ? error.message : error}\n`);
   process.exitCode = 2;
 });

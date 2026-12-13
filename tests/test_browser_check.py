@@ -113,6 +113,11 @@ class RenderProbeText(unittest.TestCase):
 
 
 class SkillText(unittest.TestCase):
+    def test_exit_status_names_the_fault_paths(self):
+        text = SKILL.read_text()
+        self.assertIn("fault after the report", text)
+        self.assertIn("shuts down as a signal does", text)
+
     def test_skill_is_not_model_invocable(self):
         head = frontmatter(SKILL.read_text())
         self.assertIn("name: browser-check-runner", head)
@@ -127,6 +132,23 @@ NPM = shutil.which("npm")
 def need_node(test):
     if not NODE or not NPM:
         test.skipTest("node or npm is not on PATH")
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # the pid now belongs to another user's process
+    return True
+
+
+def read_pid(pidfile):
+    try:
+        return int(pidfile.read_text())
+    except (OSError, ValueError):
+        return None  # not written yet, or half written
 
 
 class Runner(unittest.TestCase):
@@ -182,6 +204,68 @@ class Runner(unittest.TestCase):
             self.assertEqual(runner.returncode, 143, stderr)
             self.assertEqual(stdout, "")
             self.assertEqual([p.name for p in parent.iterdir()] if parent.exists() else [], [])
+
+    def test_fault_during_install_stops_npm_and_removes_the_tmp_directory(self):
+        need_node(self)
+        with offline_environment() as (cache, env), tempfile.TemporaryDirectory() as scratch:
+            pidfile = Path(scratch) / "npm.pid"
+            fake_bin = Path(scratch) / "bin"
+            fake_bin.mkdir()
+            fake_npm = fake_bin / "npm"
+            fake_npm.write_text(f"#!/bin/sh\necho $$ > '{pidfile}'\nexec sleep 60\n")
+            fake_npm.chmod(0o755)
+            preload = Path(scratch) / "fault.mjs"
+            preload.write_text(
+                "import fs from 'node:fs';\n"
+                f"const timer = setInterval(() => {{ if (fs.existsSync({json.dumps(str(pidfile))})) {{\n"
+                "  clearInterval(timer); throw new Error('injected install fault'); } }, 20);\n"
+            )
+            env = {**env, "PATH": str(fake_bin) + os.pathsep + env["PATH"]}
+            parent = Path(cache) / "browser-check"
+            out, err = Path(scratch) / "out", Path(scratch) / "err"
+            pid = None
+            try:
+                # files, not pipes: a leaked npm would hold a pipe open past the runner's exit
+                with out.open("w") as stdout, err.open("w") as stderr:
+                    runner = subprocess.Popen(
+                        [NODE, "--import", preload.as_uri(), str(RUNNER), "--url", "http://127.0.0.1:1"],
+                        env=env, stdout=stdout, stderr=stderr,
+                    )
+                    try:
+                        returncode = runner.wait(timeout=60)
+                    finally:
+                        if runner.poll() is None:
+                            runner.kill()
+                            runner.wait()
+                self.assertTrue(pidfile.exists(), f"the fake npm never started: {err.read_text()}")
+                pid = read_pid(pidfile)
+                self.assertEqual(returncode, 2, err.read_text())
+                self.assertEqual(out.read_text(), "")
+                self.assertIn("injected install fault", err.read_text())
+                self.assertEqual([p.name for p in parent.iterdir()] if parent.exists() else [], [])
+                deadline = time.monotonic() + 10
+                while alive(pid):
+                    self.assertLess(time.monotonic(), deadline, "the fake npm outlived the runner")
+                    time.sleep(0.05)
+            finally:
+                pid = pid or read_pid(pidfile)
+                if pid is not None and alive(pid):
+                    os.kill(pid, signal.SIGKILL)
+
+    def test_install_sweeps_a_stale_aside(self):
+        need_node(self)
+        with offline_environment() as (cache, env):
+            parent = Path(cache) / "browser-check"
+            stale = parent / f"playwright-{PLAYWRIGHT_VERSION}.stale-99999"
+            stale.mkdir(parents=True)
+            (stale / "x").write_text("left by a crash between the two renames")
+            done = subprocess.run(
+                [NODE, str(RUNNER), "--url", "http://127.0.0.1:1"],
+                env=env, capture_output=True, text=True, timeout=300,
+            )
+            self.assertEqual(done.returncode, 2, done.stderr)
+            self.assertEqual([p.name for p in parent.iterdir()], [])
+
 
 
 class offline_environment:
@@ -302,6 +386,27 @@ class RunnerPage(unittest.TestCase):
             done = self.run_runner("--steps", str(steps))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["result"], {"ok": 1})
+
+    def test_fault_after_the_report_reaches_stderr(self):
+        self.require_browser()
+        with tempfile.TemporaryDirectory() as directory:
+            steps = Path(directory) / "steps.mjs"
+            steps.write_text(
+                "export default async () => {\n"
+                "  const write = process.stdout.write.bind(process.stdout);\n"
+                "  process.stdout.write = (chunk, ...rest) => {\n"
+                "    const written = write(chunk, ...rest);\n"
+                "    setImmediate(() => { throw new Error('fault once reported'); });\n"
+                "    return written;\n"
+                "  };\n"
+                "  return { ok: 1 };\n"
+                "};\n"
+            )
+            done = self.run_runner("--steps", str(steps))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["result"], {"ok": 1})
+        self.assertIn("fault after the report", done.stderr)
+        self.assertIn("fault once reported", done.stderr)
 
 
 if __name__ == "__main__":
