@@ -1001,6 +1001,12 @@ GRACE_SECONDS = 3
 REMOVED_FILE = STATE_DIR / "removed.jsonl"
 REMOVED_DAYS = 14
 LSP_PARENT = "fleet-lsp"
+# A process rooted in a worktree that is not a leftover holds it for this long
+# (a measurement script run overnight); past it the sweep stops it as a leftover.
+JOB_HOLD_HOURS = 24
+LSP_NAMES = ("rust-analyzer", "gopls", "pyright", "tsserver", "typescript-language-server",
+             "pyright-langserver")
+SHELL_NAMES = {"bash", "zsh", "fish", "sh", "dash"}
 BROWSER_NAMES = {"chrome-headless-shell", "chrome", "Chromium", "Google Chrome",
                  "Google Chrome for Testing"}
 BROWSER_FLAGS = ("--remote-debugging-pipe", "--remote-debugging-port", "--headless")
@@ -1577,7 +1583,51 @@ def session_verdict(table, path: Path):
             return None, "could not evaluate whether a live session works here"
         if _within(proc.cwd, path):
             return None, "a live session works here"
+    job = live_job(table, path)
+    if job is not None:
+        return None, f"a live job runs here: {job}"
     return table, ""
+
+
+def _is_idle_shell(proc: Proc, table: dict[int, Proc]) -> bool:
+    """An interactive shell: no script or -c argument, and no child."""
+    if pname(proc).lstrip("-") not in SHELL_NAMES:
+        return False
+    if any(not arg.startswith("-") or arg == "-c" for arg in proc.args.split()[1:]):
+        return False
+    return not _descendants(proc.pid, table)
+
+
+def _is_language_server(proc: Proc) -> bool:
+    """A language server by its name or by a script it runs (`node .../tsserver.js`)."""
+    names = [pname(proc)] + [os.path.basename(arg) for arg in proc.args.split()[1:]]
+    return any(name.startswith(LSP_NAMES) for name in names)
+
+
+def _age_hours(proc: Proc, now: float | None = None) -> float | None:
+    try:
+        began = time.mktime(time.strptime(proc.start, LSTART_FORMAT))
+    except (ValueError, OverflowError):
+        return None
+    return ((time.time() if now is None else now) - began) / 3600
+
+
+def live_job(procs, path: Path) -> str | None:
+    """`pid <n> <name> age <h>h` of a process rooted in path that is work in
+    progress, not a leftover: class `process`, not a language server, not an
+    idle interactive shell, and younger than JOB_HOLD_HOURS. A start time that
+    cannot be read counts as young. None when there is none."""
+    table = _table(procs)
+    for proc in rooted(table, path):
+        name = pname(proc)
+        if classify_proc(proc, table) != "process" or _is_language_server(proc) \
+                or _is_idle_shell(proc, table):
+            continue
+        age = _age_hours(proc)
+        if age is not None and age >= JOB_HOLD_HOURS:
+            continue
+        return f"pid {proc.pid} {name} age {'unknown' if age is None else f'{age:.1f}h'}"
+    return None
 
 
 def in_scope(repos: list["Repo"], name: str | None) -> list["Repo"]:
