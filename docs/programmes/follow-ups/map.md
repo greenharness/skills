@@ -26,7 +26,7 @@ worth doing. Reached when no ticket here is open.
 - [t04](t04-browser-check-runner-fault-paths.md): all three runner fault
   paths fixed, each with a test that failed first. The late-fault test
   runs only where Playwright 1.60.0 is cached; that gap is
-  [t08](t08-browser-check-late-fault-test-in-ci.md).
+  [t11](t11-browser-check-late-fault-test-in-ci.md).
 
 ## Handoff
 
@@ -34,7 +34,7 @@ worth doing. Reached when no ticket here is open.
 each goes in its repository's greenrack sweep.
 
 2026-12-13, fold of t04 (PR #89, merged): t04 closed. Its Resolution
-filed no ticket of its own; the late-fault test gap is t08. The five
+filed no ticket of its own; the late-fault test gap is t11. The five
 sibling tickets' `repos` named `greenharness-skills`, which
 `relais programme check` refuses, so each now reads `skills`, the
 checkout's name (t04's Resolution notes the siblings still failed).
@@ -50,7 +50,14 @@ checkout's name (t04's Resolution notes the siblings still failed).
   ready.
 - Filed 2026-12-13 from relais-modularise t25: [t07](t07-sweep-kills-live-jobs-in-worktree.md),
   ready.
-- Filed 2026-12-13 from t04's Resolution: [t08](t08-browser-check-late-fault-test-in-ci.md),
+- 2026-12-13, fold of t06: closed. PR #88 merged (`be236d5`); `merge-when-green` now
+  calls `greengate ship`. Filed from its Resolution: [t08](t08-merge-when-green-ship-measure.md),
+  the 14-day measure, due 2026-12-27; [t09](t09-merge-when-green-forgejo-ship.md), Forgejo
+  stays manual until `greengate.ship.forgejo-merge` has merged once; [t10](t10-merge-when-green-test-name.md),
+  a low-priority test rename.
+- Repos: the tickets named `greenharness-skills`, which is not this checkout's name, so
+  `relais programme check` failed on all of them. Now `repos = ["skills"]`, as t04 has.
+- Filed 2026-12-13 from t04's Resolution: [t11](t11-browser-check-late-fault-test-in-ci.md),
   ready.
 
 ## Not yet specified
