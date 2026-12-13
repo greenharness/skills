@@ -3,7 +3,7 @@ type = "task"
 mode = "afk"
 status = "open"
 blocked_by = []
-repos = ["greenharness-skills", "sre-agent", "duro-app"]
+repos = ["skills", "sre-agent", "duro-app"]
 due = "2026-12-19"
 +++
 # Do the verify-skill pilots widen, get a --check, or drop

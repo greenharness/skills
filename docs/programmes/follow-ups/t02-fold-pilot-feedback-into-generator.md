@@ -3,7 +3,7 @@ type = "task"
 mode = "afk"
 status = "closed"
 blocked_by = []
-repos = ["greenharness-skills"]
+repos = ["skills"]
 +++
 # Which pilot lessons belong in create-verify-skill's text
 

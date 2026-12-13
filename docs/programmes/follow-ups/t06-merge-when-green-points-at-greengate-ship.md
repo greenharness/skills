@@ -3,7 +3,7 @@ type = "task"
 mode = "afk"
 status = "closed"
 blocked_by = []
-repos = ["greenharness-skills"]
+repos = ["skills"]
 +++
 # Should merge-when-green hand the whole procedure to `greengate ship`
 

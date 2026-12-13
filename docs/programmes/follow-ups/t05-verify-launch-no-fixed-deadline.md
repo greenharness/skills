@@ -3,7 +3,7 @@ type = "task"
 mode = "afk"
 status = "closed"
 blocked_by = []
-repos = ["greenharness-skills"]
+repos = ["skills"]
 +++
 # Should a generated verify skill's Launch wait on progress, not a fixed deadline
 
