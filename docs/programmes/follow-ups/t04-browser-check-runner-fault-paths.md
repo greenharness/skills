@@ -54,3 +54,9 @@ gist: all three fault paths fixed in the browser-check runner, each with a test 
   install, not by a `mkdtemp` name: a crash between the two renames leaks
   the aside whatever its name. A warm cache runs no install, so the sweep
   waits for the next one.
+- **Tests:** the fault-before-report and stale-aside tests run offline,
+  CI included; the late-fault test needs Playwright 1.60.0 cached, so it is
+  local evidence and skips elsewhere.
+- This ticket's `repos` now reads `skills`, the checkout's name: the old
+  `greenharness-skills` fails `relais programme check`, as it still does
+  for the sibling tickets.

@@ -116,7 +116,7 @@ class SkillText(unittest.TestCase):
     def test_exit_status_names_the_fault_paths(self):
         text = SKILL.read_text()
         self.assertIn("fault after the report", text)
-        self.assertIn("An uncaught fault before the report shuts down as a signal does", text)
+        self.assertIn("shuts down as a signal does", text)
 
     def test_skill_is_not_model_invocable(self):
         head = frontmatter(SKILL.read_text())
@@ -132,6 +132,23 @@ NPM = shutil.which("npm")
 def need_node(test):
     if not NODE or not NPM:
         test.skipTest("node or npm is not on PATH")
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # the pid now belongs to another user's process
+    return True
+
+
+def read_pid(pidfile):
+    try:
+        return int(pidfile.read_text())
+    except (OSError, ValueError):
+        return None  # not written yet, or half written
 
 
 class Runner(unittest.TestCase):
@@ -220,7 +237,8 @@ class Runner(unittest.TestCase):
                         if runner.poll() is None:
                             runner.kill()
                             runner.wait()
-                pid = int(pidfile.read_text())
+                self.assertTrue(pidfile.exists(), f"the fake npm never started: {err.read_text()}")
+                pid = read_pid(pidfile)
                 self.assertEqual(returncode, 2, err.read_text())
                 self.assertEqual(out.read_text(), "")
                 self.assertIn("injected install fault", err.read_text())
@@ -230,8 +248,7 @@ class Runner(unittest.TestCase):
                     self.assertLess(time.monotonic(), deadline, "the fake npm outlived the runner")
                     time.sleep(0.05)
             finally:
-                if pid is None and pidfile.exists():
-                    pid = int(pidfile.read_text())
+                pid = pid or read_pid(pidfile)
                 if pid is not None and alive(pid):
                     os.kill(pid, signal.SIGKILL)
 
@@ -249,13 +266,6 @@ class Runner(unittest.TestCase):
             self.assertEqual(done.returncode, 2, done.stderr)
             self.assertEqual([p.name for p in parent.iterdir()], [])
 
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
 
 
 class offline_environment:

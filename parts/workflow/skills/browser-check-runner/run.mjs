@@ -30,6 +30,7 @@ let installDirectory = null;
 let report = null;
 // Where a fault outside any promise chain goes: setup → shutdown(2), steps → stepsError,
 // after-steps → notes, reported → stderr (the report is already on stdout).
+/** @type {"setup" | "steps" | "after-steps" | "reported"} */
 let phase = "setup";
 let shuttingDown = null;
 const STOP_WAIT_SECONDS = 5;
@@ -291,7 +292,7 @@ async function check(options, notes) {
 }
 
 // Resolves with what `pending` gives, or with `fallback` after STOP_WAIT_SECONDS.
-function withinStopWait(pending, fallback) {
+function withinStopWait(pending, fallback = undefined) {
   const timedOut = new Promise((resolve) => setTimeout(() => resolve(fallback), STOP_WAIT_SECONDS * 1000).unref());
   return Promise.race([pending, timedOut]);
 }
@@ -305,6 +306,7 @@ function shutdown(reason, code) {
 }
 
 async function stopEverything(reason, code) {
+  process.exitCode = code; // kept even if the loop drains during a wait, before process.exit below
   process.stderr.write(`${reason}: closing the browser\n`);
   const child = npmChild;
   if (child) {
@@ -347,7 +349,9 @@ async function closeBrowser() {
 
 // A fault outside any promise chain, routed by `phase`.
 function onFault(error) {
-  if (phase === "steps") {
+  if (shuttingDown) {
+    process.stderr.write(`browser-check-runner: fault during shutdown: ${describe(error)}\n`);
+  } else if (phase === "steps") {
     report.stepsError ??= describe(error);
   } else if (phase === "after-steps") {
     report.notes.push(`unhandled error after the steps: ${describe(error)}`);
@@ -387,6 +391,7 @@ async function main() {
 }
 
 main().catch((error) => {
+  if (shuttingDown) return; // the shutdown owns the exit and has said why
   process.stderr.write(`browser-check-runner: ${error && error.message ? error.message : error}\n`);
   process.exitCode = 2;
 });
