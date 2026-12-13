@@ -1,5 +1,4 @@
 """A worktree a live, non-leftover job runs in is held, not swept."""
-import os
 import subprocess
 import tempfile
 import time
@@ -44,6 +43,12 @@ class LiveJob(unittest.TestCase):
         self.assertEqual(why, "")
         self.assertIsNotNone(t)
 
+    def test_orphaned_node_language_server_is_not_held(self):
+        self.assertEqual(self.verdict(proc(21, 1, "/u/node", "node /x/node_modules/typescript/lib/tsserver.js"))[1], "")
+
+    def test_interactive_shell_with_flags_is_not_held(self):
+        self.assertEqual(self.verdict(proc(31, 1, "/bin/bash", "bash -i"))[1], "")
+
     def test_idle_shell_is_not_held(self):
         self.assertEqual(self.verdict(proc(30, 1, "/bin/zsh", "-zsh"))[1], "")
 
@@ -72,7 +77,6 @@ class LiveJob(unittest.TestCase):
                     self.skipTest("process table unreadable")
                 why = sweep.session_verdict(t, root)[1]
                 self.assertTrue(why.startswith("a live job runs here"), why)
-                os.kill(p.pid, 0)
             finally:
                 p.kill()
                 p.wait()

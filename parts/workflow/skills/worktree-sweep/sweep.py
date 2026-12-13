@@ -1004,7 +1004,8 @@ LSP_PARENT = "fleet-lsp"
 # A process rooted in a worktree that is not a leftover holds it for this long
 # (a measurement script run overnight); past it the sweep stops it as a leftover.
 JOB_HOLD_HOURS = 24
-LSP_NAMES = ("rust-analyzer", "gopls", "pyright", "tsserver", "typescript-language-server")
+LSP_NAMES = ("rust-analyzer", "gopls", "pyright", "tsserver", "typescript-language-server",
+             "pyright-langserver")
 SHELL_NAMES = {"bash", "zsh", "fish", "sh", "dash"}
 BROWSER_NAMES = {"chrome-headless-shell", "chrome", "Chromium", "Google Chrome",
                  "Google Chrome for Testing"}
@@ -1592,9 +1593,15 @@ def _is_idle_shell(proc: Proc, table: dict[int, Proc]) -> bool:
     """An interactive shell: no script or -c argument, and no child."""
     if pname(proc).lstrip("-") not in SHELL_NAMES:
         return False
-    if len(proc.args.split()) > 1:
+    if any(not arg.startswith("-") or arg == "-c" for arg in proc.args.split()[1:]):
         return False
     return not _descendants(proc.pid, table)
+
+
+def _is_language_server(proc: Proc) -> bool:
+    """A language server by its name or by a script it runs (`node .../tsserver.js`)."""
+    names = [pname(proc)] + [os.path.basename(arg) for arg in proc.args.split()[1:]]
+    return any(name.startswith(LSP_NAMES) for name in names)
 
 
 def _age_hours(proc: Proc, now: float | None = None) -> float | None:
@@ -1613,7 +1620,7 @@ def live_job(procs, path: Path) -> str | None:
     table = _table(procs)
     for proc in rooted(table, path):
         name = pname(proc)
-        if classify_proc(proc, table) != "process" or name.startswith(LSP_NAMES) \
+        if classify_proc(proc, table) != "process" or _is_language_server(proc) \
                 or _is_idle_shell(proc, table):
             continue
         age = _age_hours(proc)

@@ -40,12 +40,16 @@ only for a `claude` process; every other rooted process went to `stop_tree`.
 
 ## Verification
 
-Input: `python3 -m unittest tests.test_sweep_live_job tests.test_sweep_live_claim tests.test_sweep_interrupted_remove tests.test_sweep_loads`. Expected: all pass. Actual: 44 tests OK across the four modules plus test_sweep_content_on_base.
+Input: `python3 -m unittest tests.test_sweep_live_job tests.test_sweep_live_claim tests.test_sweep_interrupted_remove tests.test_sweep_loads tests.test_sweep_procs`. Expected: all pass. Actual: `cd tests && python3 -m unittest test_sweep_live_job test_sweep_live_claim test_sweep_interrupted_remove test_sweep_loads test_sweep_procs test_sweep_content_on_base`: Ran 91 tests, OK.
 
-Input: a real `nohup bash -c 'sleep 600'` with its cwd in a throwaway worktree, `session_verdict` on the live table. Expected: HOLD `a live job runs here`, pid alive afterwards. Actual: `test_real_process_is_held` runs a real `sleep 30` rooted in a temp dir: HOLD, `os.kill(pid, 0)` succeeds.
+Input: `test_real_process_is_held`, a real `sleep 30` with its cwd in a temp dir, `session_verdict` on the live process table. Expected: `a live job runs here`. Actual: passes (not skipped).
 
 ## Code review
 
 Declared code review for skills: none — a small script change with its own tests.
 
 <!-- panel: repos=skills reviewers=backend body-sha=2adc7b4533e2 -->
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; fixed: node-run language servers, interactive shell flags, verification wording, SKILL.md restart note, dropped the vacuous kill check; 6 candidates fine.
