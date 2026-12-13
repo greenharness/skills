@@ -1,9 +1,9 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
-repos = ["greenharness-skills"]
+repos = ["skills"]
 +++
 # Does the browser-check runner lose or leak anything on its fault paths
 
@@ -34,3 +34,23 @@ Per fault path: fixed with a test that fails first, or closed as not worth
 doing, with the reason. A fix writes a late fault to stderr, routes a fault
 before the report through the same shutdown as a signal, and either sweeps
 `.stale-*` siblings at the next install or names the aside with `mkdtemp`.
+
+## Resolution
+
+gist: all three fault paths fixed in the browser-check runner, each with a test that failed first.
+
+2026-12-13, plan [2026-12-13-browser-check-runner-fault-paths](../../plans/2026-12-13-browser-check-runner-fault-paths.md):
+
+- **A fault after the report is printed:** fixed. A `phase` variable
+  routes each uncaught fault; once the report is on stdout, a fault prints
+  `browser-check-runner: fault after the report: <stack>` on stderr and
+  the exit stays 0. A fault between the steps and the write keeps its
+  `notes` line, as before.
+- **A fault before a report:** fixed. `stopOnSignal` is now `shutdown`,
+  which SIGINT, SIGTERM and a fault before a report (exit 2) all call: it
+  stops npm, removes the unfinished install, closes the browser, each wait
+  bounded by 5 s, and a run that finishes meanwhile prints no report.
+- **A `.stale-<pid>` aside left by a crash:** fixed by a sweep at the next
+  install, not by a `mkdtemp` name: a crash between the two renames leaks
+  the aside whatever its name. A warm cache runs no install, so the sweep
+  waits for the next one.
