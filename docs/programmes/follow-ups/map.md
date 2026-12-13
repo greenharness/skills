@@ -38,6 +38,8 @@ each goes in its repository's greenrack sweep.
   ready.
 - Filed 2026-12-13 from the greengate ship plan: [t06](t06-merge-when-green-points-at-greengate-ship.md),
   ready.
+- Filed 2026-12-13 from relais-modularise t25: [t07](t07-sweep-kills-live-jobs-in-worktree.md),
+  ready.
 
 ## Not yet specified
 

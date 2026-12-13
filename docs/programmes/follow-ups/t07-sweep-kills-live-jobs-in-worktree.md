@@ -1,0 +1,45 @@
++++
+type = "task"
+mode = "afk"
+status = "open"
+blocked_by = []
+repos = ["greenharness-skills"]
++++
+# Should the worktree sweep hold a worktree a live job runs in
+
+## Question
+
+Filed 2026-12-13 from relais-modularise t25. A session ran an 8-hour
+measurement script detached (`nohup bash overnight.sh`, its cwd a clean
+detached worktree at an origin/main commit). At 03:38 the hourly sweep that
+the relais tick starts removed the worktree and stopped the script (exit
+143), mid-`cargo build`. The session itself sat in another directory.
+
+`session_verdict` (`parts/workflow/skills/worktree-sweep/sweep.py`) holds a
+worktree only when a process named `claude` has its cwd inside it. Every other
+process rooted there goes to `stop_tree` after `git worktree remove`: the
+cleanup meant for leftovers (an LSP server, a test browser) also hits work in
+progress. relais follow-ups f108's Resolution says the sweep gates on "no
+process inside", which the code does not do.
+
+Should a process rooted in the worktree that is not a known leftover (class
+`process` in `classify_proc`, not `lsp`, `browser` or `mcp`), and whose
+ancestors do not include a dead session's, hold the worktree as `a live job
+runs here`?
+
+## Look at
+
+- `sweep.py`: `session_verdict`, `rooted`, `classify_proc` and the removal
+  path that calls `stop_tree` on `rooted_here`.
+- What a leftover looks like after its session ended: a dev server or shell
+  reparented to launchd. The rule must not keep those forever (the swap
+  incident of 2026-10-29 in the comment above `GRACE_SECONDS`).
+- relais follow-ups f108's Resolution line on the sweep's gates.
+
+## Answer looks like
+
+Either the sweep holds on a live non-leftover job, with a test that a
+worktree with a `bash` → `cargo` tree in it is held and one with an orphaned
+`rust-analyzer` is removed, and f108's line is corrected; or the sweep keeps
+stopping them, and the Resolution says how a long job keeps its worktree
+(today: an untracked file, which the content gate reads as edits).
