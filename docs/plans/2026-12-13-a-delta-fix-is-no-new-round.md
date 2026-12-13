@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f209-review-round-after-a-comment-only-fix
 repos: [skills]
 adrs: [ADR-0035]
@@ -75,7 +75,7 @@ worktree-task F4b step 6 gains one rule after the Delta sentence:
 
 ## Phases
 
-- [ ] Phase 1 — the rule and its test: `parts/workflow/skills/worktree-task/SKILL.md`, `tests/test_worktree_task_delta.py`
+- [x] Phase 1 — the rule and its test: `parts/workflow/skills/worktree-task/SKILL.md`, `tests/test_worktree_task_delta.py`
   The test slices F4b step 6 (`6. \`approve\`, or` up to the next step) with a `section()` helper like tests/test_merge_when_green_ship.py. It asserts the new phrases ("never start a round 1", `deliberate: wording, after the Delta`, "one commit", the `docs/plans/` exemption). It also asserts "no third pass" is still in the slice.
 
 ## Verification
@@ -84,9 +84,25 @@ worktree-task F4b step 6 gains one rule after the Delta sentence:
   passes on HEAD; fails with SKILL.md reverted to `origin/main` (`git checkout origin/main -- parts/workflow/skills/worktree-task/SKILL.md`, run, then restore).
 - Input: `python3 -m unittest discover tests`. Expected: every test OK.
 
+**Observed (2026-12-13, on 2b7b0b4):** `tests.test_worktree_task_delta` ran
+7 tests OK; with SKILL.md copied from `origin/main` it gave
+`FAILED (failures=6, errors=1)`, every test red, then the file was restored.
+`python3 -m unittest discover tests` ran 253 tests OK in 403 s.
+
 ## Decision log
 
 - 2026-12-13 — skill rule, not hook or gate: the hook already binds per
   tree, and a comment-blind skip is unsafe (see Non-goals).
+- 2026-12-13 — the shipped rule is wider than Behaviour, from the review:
+  a Delta ends the rounds for each seat (profiles too), and any finding
+  of the confirming Delta beyond cosmetic style or placement (a missed
+  case included, not only a correctness defect) goes to the person. The
+  bound test checks that the confirming Delta is named as the exception
+  before "There is no third pass".
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes, then Delta approve-with-changes. Fixed: every fix of a Delta's findings gets the confirming Delta; the Delta's plan-only findings land here (22k + 22k, 57 s).
+- backend (sonnet): approve-with-changes, then Delta approve. Fixed: non-cosmetic findings go to the person, "for each seat", an order test. Deliberate: "ends the rounds" stays, its exception named first (18k + 14k, 28 s).
 
 <!-- panel: repos=skills adds= reviewers=backend,lang:python,codex body-sha=c36dda6c0eac -->
