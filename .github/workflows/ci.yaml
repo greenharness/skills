@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest] # Playwright 1.60.0 has no headless shell for ubuntu 26.04 (ubuntu-latest)
+        os: [ubuntu-24.04, macos-latest] # Playwright 1.60.0 has no headless shell for ubuntu 26.04 (ubuntu-latest); holds-until: run.mjs's PLAYWRIGHT_VERSION ships a headless shell for ubuntu26.04-x64, then use ubuntu-latest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
