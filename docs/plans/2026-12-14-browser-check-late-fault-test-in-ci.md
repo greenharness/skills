@@ -26,10 +26,19 @@ writing a real report to a real pipe, which a stub would not exercise.
    install both; the test step sets `BROWSER_CHECK_REQUIRED=1`.
 2. `tests/test_browser_check.py` `require_browser`: when
    `BROWSER_CHECK_REQUIRED` is set, a missing install fails instead of
-   skipping, so CI can never skip the test silently.
+   skipping, so a missing install (not a missing node, which the install step
+   already needs) cannot skip the test silently in CI.
 
 ## Verification
 
-Local: with the env var set and the cache empty the test fails; with the
-cache present it passes. CI: the PR's run shows the test as run, not skipped
-(`-v` output).
+Local, run on the branch (Playwright 1.60.0 installed into a scratch cache
+by the install step's own command):
+
+- cache present, `BROWSER_CHECK_REQUIRED=1`: all 5 `RunnerPage` tests pass,
+  including `test_fault_after_the_report_reaches_stderr` (71 s).
+- cache empty, `BROWSER_CHECK_REQUIRED=1`: 5 failures, "Playwright 1.60.0 is
+  not installed in the browser-check cache".
+- cache empty, variable unset: `OK (skipped=5)`.
+
+CI: a green run with `BROWSER_CHECK_REQUIRED=1` means the test ran, because a
+missing install now fails. The run id goes in the ticket's Resolution.
