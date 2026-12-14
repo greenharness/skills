@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "ready"
+status = "open"
 blocked_by = []
 repos = ["skills"]
 +++
