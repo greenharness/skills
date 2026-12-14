@@ -41,7 +41,7 @@ The forge's field cannot answer it either: measured on 2026-12-14, a PR whose
 head was behind main (`merge-base --is-ancestor origin/main <head>` exit 1) read
 `mergeStateStatus: CLEAN` on a repository with no branch protection, and
 Forgejo has no such field. So the check is git's, and the same on every forge:
-a new step 1d takes `<base>` and `<head-sha>` from `gh pr view --json baseRefName,headRefOid`, fetches both, then reads `git merge-base --is-ancestor origin/<base> <head-sha>`: rc 0 current, rc 1 rebase, any other rc (128: missing ref) stop and report, never merge. Behind: rebase in the worktree, push again through `amont land`, wait
+a new step 1d takes `<base>` and `<head-sha>` from `gh pr view --json baseRefName,headRefOid`, fetches the base, then reads `git merge-base --is-ancestor origin/<base> <head-sha>`: rc 0 current, rc 1 rebase, any other rc (128: missing ref) stop and report, never merge. Behind: rebase in the worktree, push again through `amont land`, wait
 for the new head's checks, re-check the review on the new head, start again
 (at most 3 rounds, then hand it to the person); never `gh pr update-branch` (a merge
 commit no local gate saw). The manual path's step 3 and the R&D merge bullet
@@ -74,13 +74,19 @@ as a follow-up for the person.
 
 ## Phases
 
-- [ ] Phase 1 — add step 1d to `parts/gate/skills/merge-when-green/SKILL.md`, the 1d re-read in step 3 and in the R&D `Merge` bullet, and `tests/test_merge_when_green_base_current.py` pinning them, including a temp-repo test that runs the 1d command extracted from SKILL.md and asserts rc 0, 1 and 128
+- [x] Phase 1 — add step 1d to `parts/gate/skills/merge-when-green/SKILL.md`, the 1d re-read in step 3 and in the R&D `Merge` bullet, and `tests/test_merge_when_green_base_current.py` pinning them, including a temp-repo test that runs the 1d command extracted from SKILL.md and asserts rc 0, 1 and 128
 
 ## Verification
 
 1. Input: `python3 -m unittest -v tests.test_merge_when_green_base_current tests.test_merge_when_green_ship`. Expected: all pass, the existing ship tests unchanged. The new tests assert that SKILL.md holds the 1d command, the rc 1 rebase branch, the `gh pr update-branch` ban, the stop on any other rc, the 3-round cap, and the 1d mentions in step 3 and the R&D bullet.
 2. Input: `scripts/check.sh`. Expected: exit 0 (no machine-specific content).
 3. Input: 1d's command on a real PR deliberately opened behind main (the ticket's decisions PR, branched from `origin/main~1`). Expected: `base-current rc=1`; after a rebase onto `origin/main` and a land, `base-current rc=0`.
+
+## Results
+
+1. unittest: 12 tests OK (new file plus ship tests), including fetch-failed.
+2. scripts/check.sh: exit 0, 256 tests.
+3. Not run on a PR opened behind main; the command was run on a head one commit behind origin/main in the temp-repo test (rc=1, rc=0, rc=128, fetch-failed). Real-PR run is a follow-up.
 
 ## Full reviews (reference)
 

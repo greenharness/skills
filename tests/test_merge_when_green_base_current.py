@@ -1,4 +1,5 @@
 """merge-when-green merges only a head that contains its base (step 1d)."""
+import os
 import re
 import subprocess
 import tempfile
@@ -10,15 +11,19 @@ TEXT = (ROOT / "parts/gate/skills/merge-when-green/SKILL.md").read_text(encoding
 STEP = TEXT[TEXT.index("1d. **Merge only a head"):TEXT.index("**One call: `greengate ship`.**")]
 
 
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+ENV["GIT_CONFIG_GLOBAL"] = "/dev/null"
+
+
 def git(cwd, *a):
-    return subprocess.run(["git", "-C", str(cwd), *a], check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", "-C", str(cwd), *a], check=True, capture_output=True, text=True, env=ENV, timeout=30).stdout.strip()
 
 
 class BaseCurrent(unittest.TestCase):
     def test_text_pins(self):
         for s in ("merge-base --is-ancestor origin/<base> <head-sha>", "baseRefName,headRefOid",
                   "Never `gh pr update-branch`", "At most 3 rounds", "amont land",
-                  "re-check the review on the new head", "Any other rc", "never merge",
+                  "re-check the review on the new head", "Any other rc", "never merge", "fetch-failed", "Do not merge", "Rebase the branch onto `origin/<base>`",
                   "a base that moves during its poll is not caught"):
             self.assertIn(s, STEP, s)
 
@@ -38,18 +43,22 @@ class BaseCurrent(unittest.TestCase):
             for k, v in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false"), ("core.hooksPath", "/dev/null")):
                 git(up, "config", k, v)
             git(up, "commit", "-q", "--allow-empty", "-m", "a")
-            subprocess.run(["git", "clone", "-q", str(up), str(wt)], check=True)
+            subprocess.run(["git", "clone", "-q", str(up), str(wt)], check=True, env=ENV, timeout=30)
             head = git(wt, "rev-parse", "HEAD")
             git(up, "commit", "-q", "--allow-empty", "-m", "b")
 
             def run(base, sha):
                 c = cmd.replace("<worktree>", str(wt)).replace("<base>", base).replace("<head-sha>", sha)
-                out = subprocess.run(c, shell=True, capture_output=True, text=True).stdout
+                out = subprocess.run(c, shell=True, capture_output=True, text=True, env=ENV, timeout=30).stdout
                 return re.search(r"base-current rc=(\d+)", out).group(1)
 
             self.assertEqual(run("main", head), "1")  # head behind the new tip
             self.assertEqual(run("main", git(up, "rev-parse", "HEAD")), "0")
             self.assertEqual(run("main", "0" * 40), "128")
+            git(wt, "remote", "set-url", "origin", str(d / "missing"))
+            c = cmd.replace("<worktree>", str(wt)).replace("<base>", "main").replace("<head-sha>", head)
+            out = subprocess.run(c, shell=True, capture_output=True, text=True, env=ENV, timeout=30).stdout
+            self.assertIn("base-current fetch-failed", out)
 
 
 if __name__ == "__main__":

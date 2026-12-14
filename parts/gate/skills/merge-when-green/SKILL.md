@@ -49,11 +49,11 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
 1d. **Merge only a head that contains its base.** Green checks on a head built on an older base prove nothing about the merged result, and the forge's merge-state field does not say so (a PR behind its base read `CLEAN` on a repository with no branch protection; Forgejo has no such field). Ask git, the same on every forge. Take `<base>` and `<head-sha>` from the PR, read as its own step, then:
    ```bash
    gh pr view <n> --repo <owner>/<repo> --json baseRefName,headRefOid
-   git -C <worktree> fetch -q origin <base> && git -C <worktree> merge-base --is-ancestor origin/<base> <head-sha>; echo "base-current rc=$?"
+   git -C <worktree> fetch -q origin <base> || echo "base-current fetch-failed"; git -C <worktree> merge-base --is-ancestor origin/<base> <head-sha>; echo "base-current rc=$?"
    ```
    - `rc=0`: the head contains the base's tip; go on.
-   - `rc=1`: behind. Do not merge. Rebase the branch onto `origin/<base>` in the worktree, push again through `amont land`, wait for the new head's checks, re-check the review on the new head, then start again at step 1. At most 3 rounds, then hand it to the person. Never `gh pr update-branch`: it makes a merge commit no local gate saw.
-   - Any other rc (128: a missing ref) or a failed fetch: stop and report; never merge.
+   - `rc=1` with no `fetch-failed` line: behind. Do not merge. Rebase the branch onto `origin/<base>` in the worktree, push again through `amont land`, wait for the new head's checks, re-check the review on the new head, then start again at step 1. At most 3 rounds, then hand it to the person. Never `gh pr update-branch`: it makes a merge commit no local gate saw.
+   - Any other rc (128: a missing ref, or the head not in the worktree) or a `base-current fetch-failed` line: stop and report; never merge, whatever rc follows.
 
    Every path passes 1d: the One call, the Manual path, R&D and docs-only. On the One call it is a pre-check only: `greengate ship` polls and merges by itself, so a base that moves during its poll is not caught. The Manual path's step 3 and the R&D `Merge` bullet read 1d again as its own step, right before the merge.
 
