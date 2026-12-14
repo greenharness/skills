@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -30,3 +30,17 @@ ships a headless shell for ubuntu 26.04, or a Resolution that says the comment
 is enough and why.
 
 ## Resolution
+
+gist: The comment is enough: no check is added, because the pin can only be lifted by a deliberate edit its comment already names, and the cost of leaving it is small.
+
+The `holds-until` comment is the repository's standing convention for a
+deferral (`change.a-deferral-names-its-ceiling`; `implementation-review`
+asks for it, and `sweep.py` and `retro-weekly` carry the same bare comment),
+and no rule or test scans those comments. A check for this one would need
+either the network (Playwright's browser registry) or a hand-kept table of
+shells per ubuntu release: a second record that goes stale as the comment
+does. The pin can only become liftable when someone edits
+`PLAYWRIGHT_VERSION` in `run.mjs`, and the comment names exactly that
+constant, so the person bumping it is pointed at the pin. Leaving it stale
+costs only an older runner image; GitHub retiring `ubuntu-24.04` would fail
+the job loudly. Nothing changed in code or config; no follow-up filed.
