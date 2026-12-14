@@ -46,6 +46,17 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
 
 1c. **Choose the path.** A GitHub PR in `maintenance` mode on a repository with CI takes the **One call** below (`greengate ship`). These take the **Manual path** (steps 2 to 6) instead: a Forgejo, Gitea or GitLab remote (`greengate ship` merges on Forgejo only once `greengate.ship.forgejo-merge` has had one real merge), an `rnd` PR (R&D branch), a docs-only PR the 1b exemption covers, and a `ship` run that exited 1.
 
+1d. **Merge only a head that contains its base.** Green checks on a head built on an older base prove nothing about the merged result, and the forge's merge-state field does not say so (a PR behind its base read `CLEAN` on a repository with no branch protection; Forgejo has no such field). Ask git, the same on every forge. Take `<base>` and `<head-sha>` from the PR, read as its own step, then:
+   ```bash
+   gh pr view <n> --repo <owner>/<repo> --json baseRefName,headRefOid
+   git -C <worktree> fetch -q origin <base> && git -C <worktree> merge-base --is-ancestor origin/<base> <head-sha>; echo "base-current rc=$?"
+   ```
+   - `rc=0`: the head contains the base's tip; go on.
+   - `rc=1`: behind. Do not merge. Rebase the branch onto `origin/<base>` in the worktree, push again through `amont land`, wait for the new head's checks, re-check the review on the new head, then start again at step 1. At most 3 rounds, then hand it to the person. Never `gh pr update-branch`: it makes a merge commit no local gate saw.
+   - Any other rc (128: a missing ref) or a failed fetch: stop and report; never merge.
+
+   Every path passes 1d: the One call, the Manual path, R&D and docs-only. On the One call it is a pre-check only: `greengate ship` polls and merges by itself, so a base that moves during its poll is not caught. The Manual path's step 3 and the R&D `Merge` bullet read 1d again as its own step, right before the merge.
+
 **One call: `greengate ship`.** Read step 2b first (it stays prose). Then run, alone in its command:
 
 ```bash
@@ -103,7 +114,7 @@ It polls the head sha's checks to a deadline (`--wait SECONDS`, default 3600; th
    here — a commit re-runs CI; the status belongs in the branch's last
    commit (worktree-task F3).
 
-3. **Read the result BEFORE deciding to merge — as its own step, not chained into the merge command.** Never write something like `cat <poll-result>; gh pr merge ...` in one compound command — a background poller's stale/wrong output has previously caused a merge to fire on red checks because the merge ran unconditionally regardless of what the `cat` printed. Inspect the actual conclusion first, THEN issue the merge as a separate tool call.
+3. **Read the result BEFORE deciding to merge — as its own step, not chained into the merge command.** Never write something like `cat <poll-result>; gh pr merge ...` in one compound command — a background poller's stale/wrong output has previously caused a merge to fire on red checks because the merge ran unconditionally regardless of what the `cat` printed. Inspect the actual conclusion first, THEN issue the merge as a separate tool call. Read step 1d again here, as its own step, right before the merge: a sibling may have moved the base while the checks ran.
 
 4. **If all required checks are `conclusion: success`:**
    ```bash
@@ -178,7 +189,7 @@ An `rnd` PR runs no build or test in CI. One job verifies the push gate's signed
     else printf '%s %s %s\n' "$(date +%F)" "$s8" "$line" >> "$inbox" && echo "filed red main in inbox: $line"; fi
   ```
   `<read-description>` is the command that prints the status's description straight from the API, never the text pasted in: it is CI output holding test ids, and a `$(…)` or backtick in it would run. On GitHub: `gh api repos/<owner>/<repo>/commits/<main-sha>/statuses --jq '[.[] | select(.context=="greensummit/main-tests")][0].description'`. The worktree-task handoff files that line as a follow-up ticket. No `greensummit/main-tests` yet (main's run still going) is not red: merge.
-- **Merge** as in step 4, once the status read as its own step is `success`.
+- **Merge** as in step 4, once the status read as its own step is `success` and step 1d, read again as its own step, says `rc=0`.
 
 ## Another forge
 
