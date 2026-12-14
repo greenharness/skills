@@ -43,7 +43,7 @@ class MergeWhenGreenShip(unittest.TestCase):
         for code, phrase in want.items():
             self.assertIn(phrase, rows[code], code)
 
-    def test_alone_and_foreground(self):
+    def test_ship_call_alone_and_foreground(self):
         self.assertIn("alone in its command:", TEXT)
         self.assertIn("run it in the background", TEXT)
         self.assertIn("--wait 540", TEXT)
