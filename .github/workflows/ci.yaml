@@ -14,5 +14,19 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Playwright version the runner pins
+        id: playwright
+        run: echo "version=$(sed -n 's/^const PLAYWRIGHT_VERSION = "\(.*\)";/\1/p' parts/workflow/skills/browser-check-runner/run.mjs)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/browser-check
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Playwright and its headless shell for the runner tests
+        run: node parts/workflow/skills/browser-check-runner/run.mjs --url 'data:text/html,<title>t</title>' --timeout 300
       - name: Scan, notices, sweep.py compiles, Python tests
+        env:
+          BROWSER_CHECK_REQUIRED: "1"
         run: ./scripts/check.sh

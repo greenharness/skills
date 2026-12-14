@@ -325,10 +325,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class RunnerPage(unittest.TestCase):
     def require_browser(self):
         need_node(self)
-        if installed_version() != PLAYWRIGHT_VERSION:
-            self.skipTest(f"Playwright {PLAYWRIGHT_VERSION} is not installed in the browser-check cache")
-        if not (browser_cache() / HEADLESS_SHELL).exists():
-            self.skipTest(f"{HEADLESS_SHELL} is not in the Playwright browser cache")
+        # CI sets BROWSER_CHECK_REQUIRED: a missing install fails there, never skips.
+        missing = (
+            f"Playwright {PLAYWRIGHT_VERSION} is not installed in the browser-check cache"
+            if installed_version() != PLAYWRIGHT_VERSION
+            else f"{HEADLESS_SHELL} is not in the Playwright browser cache"
+            if not (browser_cache() / HEADLESS_SHELL).exists()
+            else None
+        )
+        if missing is None:
+            return
+        if os.environ.get("BROWSER_CHECK_REQUIRED"):
+            self.fail(missing)
+        self.skipTest(missing)
 
     def run_runner(self, *extra):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
