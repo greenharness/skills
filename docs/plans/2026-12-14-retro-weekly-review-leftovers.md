@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 branch: prog/follow-ups/f222-retro-weekly-review-leftovers
 repos: [skills, decisions]
 ticket: decisions:follow-ups/f222-retro-weekly-review-leftovers
@@ -75,7 +75,7 @@ No flag-level deny rules for `sort` (they cannot be made complete).
 
 ## Phases
 
-- [ ] Phase 1 — `tools/retro-weekly/retro-weekly`: allowlist, watchdog,
+- [x] Phase 1 — `tools/retro-weekly/retro-weekly`: allowlist, watchdog,
   failure count in `notify`, help text; `parts/workflow/skills/retro/SKILL.md`:
   the jq count filter; `README.md`: the two variables;
   `tests/test_retro_weekly.py`: tests below. Close the ticket in decisions
@@ -101,6 +101,20 @@ Tests added (each fails before the change):
 
 Input: `python3 -m unittest -v tests.test_retro_weekly` and
 `scripts/check.sh`. Expected: all pass (43 + new tests).
+
+Actual: `python3 -m unittest tests.test_retro_weekly`: 55 tests OK (43 plus
+12 new). `scripts/check.sh`: exit 0, 265 tests OK. The count filter test
+(`test_the_skill_count_filter_counts_tool_names`) passes on the skill's own
+block. Each new test was written to fail before its change; the four
+review findings each map to a test above.
+
+## Implementation review
+
+- Round 1, opus: approve-with-changes. Fixed: trap set before the watchdog sleep; invalid-timeout test per value; fallback cleanup; forked-child exit and elapsed assertions; pid guard; placeholder names.
+- Round 1, backend, lang:python, unix (sonnet): approve-with-changes; findings as above, with the same fixes.
+- Delta: backend and unix approve; implementation-review and lang:python approve-with-changes on the placeholder name, fixed in the last commit.
+- Kept as deliberate: no SIGKILL after TERM, since the plan specifies TERM; `pkill` is the plan's named mechanism; no stderr line on timeout, since the section reads `Failed: timed out after N s`.
+- Tokens and seconds: not recorded per seat.
 
 ## Full reviews (reference)
 
