@@ -82,8 +82,8 @@ ignored, add a negation for the skill's directory in the same change.
 - Non-interactive: `CI=1 NO_COLOR=1`, a free port (bind port 0, read it
   back, and retry Launch once on a new port if the bind then fails), no
   prompt that can stall. Output goes to a log file, never to the session.
-  On a stall, a capped wait or a missed deadline print the last 20 log lines to stderr, the log path, and
-  the last readiness check that failed.
+  On a stall, a capped wait or a missed deadline print the last 20 log lines to
+  stderr, the log path, and the last readiness check that failed.
 - Say how a login is provided (a dev-login switch, a seeded throwaway
   account). Never a real password and never a session token. The preview
   guide's `Sign in:` line cites this.

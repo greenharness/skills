@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -25,3 +25,9 @@ wrapped to the file's line width now that t05 has closed?
 
 Both lines are wrapped to the file's width with no change in wording, the SKILL.md
 tests still pass, and the generated text is unchanged.
+
+## Resolution
+
+gist: wrapped the one wrappable long line in create-verify-skill's SKILL.md (Launch, 105 columns, same words); line 3 is the front-matter description and stays one line
+
+The other long line is the single-line YAML `description`; wrapping it would need a folded scalar and change the parsed text, so it stays. Tests (`tests.test_create_verify_skill`) pass; no other file carries the text.
