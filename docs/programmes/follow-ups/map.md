@@ -67,6 +67,11 @@ checkout's name (t04's Resolution notes the siblings still failed).
   live job runs in, for up to 24 h. Filed from its final answer: [t14](t14-sweep-skill-md-type-checker-stopped.md),
   ready. Its Resolution's f108 line is relais's to correct: filed there as relais f165.
   `relais programme check docs/programmes/follow-ups` exits 0; t07's repos already read `skills`.
+- 2026-12-14, fold of t10: closed. PR #96 merged (`b094c14`); `test_alone_and_foreground` is now
+  `test_ship_call_alone_and_foreground`, assertions unchanged. Nothing filed from its Resolution.
+  The session's two stumbles were not filed here: the `relais programme claim` exit-3 warning is
+  relais f41 (`programme claim` records a greenbelay owner claim) already covers its design;
+  the `greenbelay plan-review record` ledger hang is greenbelay's to file.
 
 ## Not yet specified
 
