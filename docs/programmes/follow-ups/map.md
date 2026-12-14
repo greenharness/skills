@@ -72,6 +72,10 @@ checkout's name (t04's Resolution notes the siblings still failed).
   The session's two stumbles were not filed here: the `relais programme claim` exit-3 warning is
   relais f41 (`programme claim` records a greenbelay owner claim) already covers its design;
   the `greenbelay plan-review record` ledger hang is greenbelay's to file.
+- 2026-12-14, fold of t11: closed. PR #98 merged (`4428848`); the Launch line in
+  `create-verify-skill`'s `SKILL.md` is wrapped to 80 columns, same words. The 281-column
+  front-matter `description` stays one line, since a folded scalar would change the parsed
+  text. The PR changed only the expected three files. Nothing filed from its Resolution.
 
 ## Not yet specified
 
