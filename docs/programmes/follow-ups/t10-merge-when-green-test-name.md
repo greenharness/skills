@@ -30,5 +30,6 @@ gist: renamed to `test_ship_call_alone_and_foreground`; assertions unchanged.
 
 The test pins the skill's wording that the `greengate ship` call stands alone
 in its command and runs in the foreground, so its name now says so. A
-test-only change; the old name stays only in the historical plan
-`docs/plans/2026-12-13-merge-when-green-greengate-ship.md`.
+test-only change; the old name stays in the historical plan
+`docs/plans/2026-12-13-merge-when-green-greengate-ship.md` and in this ticket's
+question.
