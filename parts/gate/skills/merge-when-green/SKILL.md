@@ -18,20 +18,37 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    gh pr view <n> --repo <owner>/<repo> --json number,url,headRefName
    ```
 
-1a. **Read the project mode** (`ci.mode-decides-green`). A repository is in `rnd` when its `greengate.conf` (`amont.conf` only where that is absent) says `set mode rnd`; anything else, or no line, is `maintenance`. A PR is `rnd` only when its base branch's tip and its head both say so, so a PR that switches the mode is judged in `maintenance`. Read both with the snippet the greengate CI templates use, copied verbatim from `templates/ci/github/js.yaml` (greengate's tests keep the template copies identical):
+1a. **Read the project mode** (`ci.mode-decides-green`). A repository is in `rnd` when its `greengate.conf` (`amont.conf` only where that is absent) says `set mode rnd`, or has no `set mode` line at all; `set mode maintenance`, an unknown or repeated line, an unreadable file, or no file is `maintenance`. A PR is `rnd` only when its base branch's tip and its head both read `rnd`, so a PR that switches the mode, or deletes `set mode maintenance`, is judged in `maintenance`. Read both with the snippet the greengate CI templates use, copied verbatim from `templates/ci/github/js.yaml` (greengate's tests keep the template copies identical); `gg_mode` prints the mode on stdout and its cause on stderr:
    ```bash
    git -C <worktree> fetch -q origin
    # >>> greengate project mode (keep every copy identical)
-   gg_mode() {
-     local f n
+   gg_mode_read() {
+     local f t n
+     GG_MODE=maintenance
+     GG_KIND=absent
+     GG_CAUSE="no greengate.conf"
      for f in greengate.conf amont.conf; do
        if git cat-file -e "$1:$f" 2>/dev/null; then
-         n=$(git show "$1:$f" | tr -d '\r' | awk '{$1=$1} tolower($0) ~ /^set mode / {print tolower($0)}')
-         if [ "$n" = "set mode rnd" ]; then echo rnd; else echo maintenance; fi
+         if ! t=$(git show "$1:$f"); then
+           GG_KIND=show-failed
+           GG_CAUSE="git show $1:$f failed"
+           return 0
+         fi
+         n=$(printf '%s\n' "$t" | tr -d '\r' | awk '{$1=$1} tolower($0) ~ /^set mode/ {print tolower($0)}')
+         case "$n" in
+           "") GG_MODE=rnd; GG_KIND=default; GG_CAUSE="no set mode line in $f" ;;
+           "set mode rnd") GG_MODE=rnd; GG_KIND=rnd; GG_CAUSE="$f declares rnd" ;;
+           "set mode maintenance") GG_KIND=maintenance; GG_CAUSE="$f declares maintenance" ;;
+           *) GG_KIND=invalid; GG_CAUSE="$f has an unknown or repeated set mode line" ;;
+         esac
          return 0
        fi
      done
-     echo maintenance
+   }
+   gg_mode() {
+     gg_mode_read "$1"
+     echo "$GG_MODE"
+     echo "gg_mode: $GG_CAUSE" >&2
    }
    # <<< greengate project mode
    cd <worktree> && echo "base $(gg_mode origin/<base>) head $(gg_mode <head-sha>)"
