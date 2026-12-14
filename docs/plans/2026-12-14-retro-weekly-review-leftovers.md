@@ -1,0 +1,128 @@
+---
+status: in-progress
+branch: prog/follow-ups/f222-retro-weekly-review-leftovers
+repos: [skills, decisions]
+ticket: decisions:follow-ups/f222-retro-weekly-review-leftovers
+plan-id: p-01M9SNQC3QSH4KNETBTCFY1Y5J
+---
+# Close the low review findings on retro-weekly
+
+## Review panel
+
+👉 **Decide:** none — approve if four low findings, each with a test, close the ticket.
+📍 skills · 1 phase · next: Phase 1. Panel: backend, lang:python (sonnet).
+**Changed by review:** watchdog reaps its own sleep and claude's children; timeout read from a marker; jq count bounded to names.
+**Verdicts:** round 2: 2 approve-with-changes; 4 carried into implementation; words 552 → 738 (×1.34, the growth is the two high watchdog fixes); remove 0, merge 0.
+
+## Picture
+
+```
+claude -p, one session
+  |-- allowlist: Read Grep Glob jq grep head wc, greenbelay mine
+  |     (sort and uniq gone: both can write a file)
+  |-- watchdog: killed after RETRO_SESSION_TIMEOUT s
+  |     -> "Failed: timed out after N s"
+  `-- exit != 0, is_error or timeout -> failed += 1
+notify: "N candidates in DATE.md; F session(s) failed" (only F > 0)
+README and --help: RETRO_MAX_BYTES, RETRO_SESSION_TIMEOUT
+```
+
+The headless review keeps its read-only tools, gets a time limit per
+session, counts its failures into the notification, and its two size and
+time knobs are documented.
+
+## Goal
+
+The four low findings carried from the scheduled-retro review, each fixed
+with a test where one can fail:
+
+1. **`sort -o` writes files.** `Bash(sort:*)` lets the headless model run
+   `sort -o <path>`; `Bash(uniq:*)` has the same hole (`uniq in out` writes
+   `out`). A prefix rule cannot exclude a flag that may sit anywhere in the
+   arguments (`sort -rno f`, `sort -k1 -o f`), so both leave the allowlist.
+   The retro skill's one `sort | uniq -c | sort -rn` filter becomes one `jq`
+   (`jq -n '[inputs|…name]'` then `group_by` + `length`, sorted by count; it slurps names only, and its runtime and memory on the 61 MB transcript are recorded), so the headless run still has
+   every filter the skill names.
+2. **No per-session timeout.** A `claude -p` that hangs holds the Monday job
+   forever. A watchdog subshell, started with fd 3 and its output closed,
+   runs `sleep "$RETRO_SESSION_TIMEOUT"` in the background and waits on it,
+   with a TERM trap that kills that `sleep` (default 1200 s; a value that is
+   not a positive integer falls back to 1200). When the `sleep` ends it
+   checks `kill -0` on claude, writes a marker, kills claude's children
+   (`pkill -P`), then claude. The parent, after `wait`, stops the watchdog
+   (kill and wait) and counts a timeout only when the marker exists and
+   claude's exit is non-zero; the section reads `Failed: timed out after N s`.
+   `stop_claude` also stops the watchdog on exit or a signal, so no watchdog
+   `sleep` outlives the run. A TERM to the job itself is not a timeout and is
+   not counted. Grandchildren of claude past its direct children are not
+   reaped: accepted.
+3. **The notification has no failure count.** A session whose run failed
+   (non-zero exit, `is_error`, or timeout, the last read from the marker file, not from the exit status) is counted: `failed=0` before the loop, incremented in the failure branch only; the notification
+   reads `N candidates in DATE.md; F session(s) failed` when F > 0 and is
+   unchanged otherwise.
+4. **`RETRO_MAX_BYTES` is undocumented.** The README's retro paragraph and
+   `--help`'s `variables:` line name `RETRO_MAX_BYTES` (default 100 MB) and
+   `RETRO_SESSION_TIMEOUT` (default 1200 s).
+
+## Non-goals
+
+No change to the budget, model, session count or the report's sections.
+No flag-level deny rules for `sort` (they cannot be made complete).
+
+## Code review
+
+- skills: backend, lang:python, unix (unix added: a POSIX sh watchdog and signals)
+
+## Phases
+
+- [ ] Phase 1 — `tools/retro-weekly/retro-weekly`: allowlist, watchdog,
+  failure count in `notify`, help text; `parts/workflow/skills/retro/SKILL.md`:
+  the jq count filter; `README.md`: the two variables;
+  `tests/test_retro_weekly.py`: tests below. Close the ticket in decisions
+  `docs/programmes/follow-ups/f222-retro-weekly-review-leftovers.md`.
+
+## Verification
+
+Tests added (each fails before the change):
+
+- the `--allowedTools` value `claude` receives names neither `sort` nor
+  `uniq` (the stub records its arguments);
+- a `claude` stub that sleeps 30 s with `RETRO_SESSION_TIMEOUT=1`: the run
+  exits 0 in under 15 s, the section reads `Failed: timed out after 1 s`,
+  and the watchdog's `sleep` (a `sleep` stub on the test PATH records its pid) is dead afterwards; the claude stub uses `exec sleep 31` so its own sleep is not confused with it;
+- an `osascript` stub records its arguments: with one failed session the
+  notification carries `1 session(s) failed`; with none it carries no
+  `failed`; two sessions, one exit 0 with `is_error` and one timed out,
+  give `2 session(s) failed`;
+- a non-numeric or zero `RETRO_SESSION_TIMEOUT` is rejected or falls back to 1200;
+- `--help` and README name `RETRO_MAX_BYTES` and `RETRO_SESSION_TIMEOUT`;
+- no fenced block in the retro skill matches `\b(sort|uniq)\b`, and each command's first word is in the script's own `tools=` list; the new jq count
+  filter is run by hand on a fixture and its output recorded under Actual.
+
+Input: `python3 -m unittest -v tests.test_retro_weekly` and
+`scripts/check.sh`. Expected: all pass (43 + new tests).
+
+## Full reviews (reference)
+
+**Round 1.** backend (sonnet, 20k, 24 s): approve-with-changes. 1 high
+watchdog orphans its sleep and claude's children (accepted); 2 medium jq
+slurp unbounded (accepted); 3 medium failure-count definition (accepted);
+4 low fd 3 inherited (accepted); 5 low two-failure notify test (accepted);
+6 low sync the installed SKILL.md (rejected: the installed copy comes from
+the released part). lang:python (sonnet, 21k, 25 s): approve-with-changes.
+1 high watchdog sleep left behind; 2 high PID-reuse race, marker plus
+non-zero exit; 3 medium sleep-stub pid test; 4 medium is_error counted;
+5 low no sort/uniq in skill blocks; 6 low timeout validation (all accepted).
+
+**Round 2.** backend (sonnet, 18k, 18 s): approve-with-changes, round 1
+resolved. Carried into implementation: medium, the Code review section
+needs a `decisions` line (ticket doc only, no profile); low, a test for the
+`pkill -P` path with a forked child. lang:python (sonnet, 16k, 9 s):
+approve-with-changes, round 1 resolved. Carried: low, pin the fallback to
+1200 for non-numeric, zero, negative and `1.5`; low, a unit test runs the
+skill's jq count filter on a fixture.
+
+Measured: the new jq filter on a 164 MB transcript, 4.8 s and 9.4 MB peak
+RSS, the same counts as the old `sort | uniq -c | sort -rn` pipe (5.3 s).
+
+<!-- panel: repos=skills reviewers=backend,lang:python body-sha=9e3ae2c938e0 -->
