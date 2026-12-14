@@ -63,6 +63,10 @@ checkout's name (t04's Resolution notes the siblings still failed).
   no check yet that the new test fails on the old text.
 - Filed 2026-12-13 from t04's Resolution: [t13](t13-browser-check-late-fault-test-in-ci.md),
   ready.
+- 2026-12-14, fold of t07: closed. PR #93 merged (`1c7f28e`); the sweep holds a worktree a
+  live job runs in, for up to 24 h. Filed from its final answer: [t14](t14-sweep-skill-md-type-checker-stopped.md),
+  ready. Its Resolution's f108 line is relais's to correct: filed there as relais f165.
+  `relais programme check docs/programmes/follow-ups` exits 0; t07's repos already read `skills`.
 
 ## Not yet specified
 
