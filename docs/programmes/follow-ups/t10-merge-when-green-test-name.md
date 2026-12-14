@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -23,3 +23,12 @@ foreground)?
 
 The test renamed to name what it pins, in a docs-only or test-only PR, or the
 reason the old name stays. Low priority: it does not change behaviour.
+
+## Resolution
+
+gist: renamed to `test_ship_call_alone_and_foreground`; assertions unchanged.
+
+The test pins the skill's wording that the `greengate ship` call stands alone
+in its command and runs in the foreground, so its name now says so. A
+test-only change; the old name stays only in the historical plan
+`docs/plans/2026-12-13-merge-when-green-greengate-ship.md`.
