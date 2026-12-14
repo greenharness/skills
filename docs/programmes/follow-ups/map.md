@@ -76,6 +76,10 @@ checkout's name (t04's Resolution notes the siblings still failed).
   `create-verify-skill`'s `SKILL.md` is wrapped to 80 columns, same words. The 281-column
   front-matter `description` stays one line, since a folded scalar would change the parsed
   text. The PR changed only the expected three files. Nothing filed from its Resolution.
+- 2026-12-14, fold of t13: closed. PR #104 merged (`30e4c48`); CI installs and caches
+  Playwright 1.60.0, runs with `BROWSER_CHECK_REQUIRED=1`, and the Linux job is pinned to
+  `ubuntu-24.04` (no headless shell for 26.04). Filed from its final answer: [t15](t15-ci-runner-pin-holds-until-check.md),
+  nothing warns when the pin can be lifted, ready.
 
 ## Not yet specified
 
