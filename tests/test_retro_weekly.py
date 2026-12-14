@@ -11,6 +11,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,7 @@ CORE = [
     "sh", "awk", "sed", "tr", "head", "tail", "wc", "cat", "date", "mktemp",
     "mkdir", "rm", "mv", "dirname", "basename", "id", "uname", "sort", "uniq",
     "jq", "grep", "printf", "env", "true", "false", "test", "cut", "sleep",
+    "pkill", "kill",
 ]
 GOOD_VERSION = '{"type":"attachment","version":"2.1.337","sessionId":"s1"}\n'
 STATS = {
@@ -125,8 +127,8 @@ class Retro(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", timeout=60,
         )
 
-    def report(self):
-        done = self.run_script()
+    def report(self, **extra):
+        done = self.run_script(**extra)
         self.assertEqual(done.returncode, 0, done.stderr)
         files = list(self.out.glob("*.md"))
         self.assertEqual(len(files), 1)
@@ -456,6 +458,132 @@ class Job(Retro):
 
     def test_an_unknown_subcommand_is_usage(self):
         self.assertEqual(self.run_script("nope").returncode, 2)
+
+
+class Leftovers(Retro):
+    def osascript(self):
+        log = self.sandbox / "osascript-calls"
+        stub(self.stubs / "osascript", f'echo "$@" >> \'{log}\'\n')
+        return log
+
+    def setup_one(self, claude_body):
+        self.tools(flagged=self.flagged_doc(self.transcript()))
+        stub(self.stubs / "claude", claude_body)
+
+    def test_the_allowlist_names_neither_sort_nor_uniq(self):
+        args = self.sandbox / "claude-args"
+        self.setup_one(f'for a in "$@"; do echo "$a"; done > \'{args}\'\n'
+                       + js({"is_error": False, "result": "candidates: 0"}))
+        self.report()
+        lines = args.read_text().splitlines()
+        allowed = lines[lines.index("--allowedTools") + 1]
+        self.assertIn("Bash(jq:*)", allowed)
+        self.assertNotRegex(allowed, r"\b(sort|uniq)\b")
+
+    def test_a_hung_session_is_killed_and_its_sleep_reaped(self):
+        pids = self.sandbox / "sleep-pids"
+        real = shutil.which("sleep")
+        stub(self.stubs / "sleep", f'echo $$ >> \'{pids}\'\nexec {real} "$@"\n')
+        self.setup_one("exec sleep 31\n")
+        started = time.time()
+        text = self.report(RETRO_SESSION_TIMEOUT="1")
+        self.assertLess(time.time() - started, 15)
+        self.assertIn("Failed: timed out after 1 s", text)
+        for pid in pids.read_text().split():
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(pid), 0)
+
+    def test_the_timeout_defaults_when_invalid(self):
+        # A hung stub would run 1200 s if the value were taken as is: use a quick
+        # claude and read the section only for the fallback of a quick run.
+        for value in ("abc", "0", "-3", "1.5", ""):
+            with self.subTest(value=value):
+                self.setup_one(js({"is_error": False, "result": "candidates: 1"}))
+                done = self.run_script(RETRO_SESSION_TIMEOUT=value)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertNotIn("Failed", next(self.out.glob("*.md")).read_text())
+                shutil.rmtree(self.out)
+
+    def test_the_timeout_fallback_is_1200(self):
+        self.setup_one("exec sleep 31\n")
+        env = self.env(RETRO_SESSION_TIMEOUT="1.5")
+        proc = subprocess.Popen(["/bin/sh", str(SCRIPT)], env=env, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+        time.sleep(4)
+        self.assertIsNone(proc.poll())
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+
+    def test_a_forked_child_of_a_hung_session_is_reaped(self):
+        child = self.sandbox / "child-pid"
+        self.setup_one(f"sleep 33 &\necho $! > '{child}'\nwait\n")
+        self.run_script(RETRO_SESSION_TIMEOUT="1")
+        time.sleep(0.5)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(child.read_text()), 0)
+
+    def test_the_notification_counts_failed_sessions(self):
+        log = self.osascript()
+        self.setup_one("exit 4\n")
+        self.report()
+        self.assertIn("1 session(s) failed", log.read_text())
+
+    def test_the_notification_has_no_failure_count_when_none_failed(self):
+        log = self.osascript()
+        self.tools(flagged=self.flagged_doc(self.transcript()))
+        self.report()
+        self.assertIn("2 candidates in", log.read_text())
+        self.assertNotIn("failed", log.read_text())
+
+    def test_is_error_and_timeout_both_count(self):
+        log = self.osascript()
+        rows = [{"session": f"sess{n}000", "deny": 1, "advise": 0, "total": 1,
+                 "transcript": str(self.transcript(name=f"sess{n}000"))} for n in range(2)]
+        self.tools(flagged=self.flagged_doc(None) | {"sessions": rows})
+        state = self.sandbox / "n"
+        stub(self.stubs / "claude", (
+            f'if [ -e \'{state}\' ]; then exec sleep 31; fi\n: > \'{state}\'\n'
+            + js({"is_error": True, "subtype": "error_max_turns", "result": "x"})))
+        done = self.run_script(RETRO_SESSION_TIMEOUT="1")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("2 session(s) failed", log.read_text())
+
+    def test_help_and_readme_name_the_two_variables(self):
+        helped = self.run_script("--help").stdout
+        readme = (ROOT / "README.md").read_text()
+        for text in (helped, readme):
+            self.assertIn("RETRO_MAX_BYTES", text)
+            self.assertIn("RETRO_SESSION_TIMEOUT", text)
+
+    def skill_blocks(self):
+        text = (ROOT / "parts/workflow/skills/retro/SKILL.md").read_text()
+        return re.findall(r"```sh\n(.*?)```", text, re.S)
+
+    def test_the_skill_blocks_use_no_sort_or_uniq(self):
+        blocks = self.skill_blocks()
+        self.assertTrue(blocks)
+        for block in blocks:
+            self.assertIsNone(re.search(r"\b(sort|uniq)\b", block.replace("sort_by", "")), block)
+
+    def test_each_skill_command_is_in_the_scripts_allowlist(self):
+        script = SCRIPT.read_text()
+        tools = re.search(r"^tools='([^']*)'", script, re.M).group(1)
+        firsts = set(re.findall(r"Bash\(([a-z]+)[: ]", tools))
+        for block in self.skill_blocks():
+            for line in block.splitlines():
+                if not line.strip() or line.startswith("#") or re.match(r"^[A-Za-z_]+=", line):
+                    continue
+                self.assertIn(line.split()[0], firsts, line)
+
+    def test_the_skill_count_filter_counts_tool_names(self):
+        block = next(b for b in self.skill_blocks() if "group_by" in b)
+        line = next(l for l in block.splitlines() if "group_by" in l)
+        records = "".join(json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": n}]}}) + "\n" for n in ("Read", "Bash", "Bash", "Bash", "Read", "Grep"))
+        path = self.sandbox / "t.jsonl"
+        path.write_text(records)
+        done = subprocess.run(["sh", "-c", "T=" + str(path) + "\n" + line], capture_output=True, text=True)
+        self.assertEqual(done.stdout.split("\n")[:3], ["3 Bash", "2 Read", "1 Grep"], done.stderr)
 
 
 if __name__ == "__main__":

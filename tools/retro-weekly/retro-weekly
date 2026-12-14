@@ -37,7 +37,14 @@ agent_dir="${RETRO_AGENT_DIR:-$HOME/Library/LaunchAgents}"
 max_sessions=3
 max_bytes="${RETRO_MAX_BYTES:-104857600}" # 100 MB; a 61 MB transcript cost under $1 read by jq windows
 budget_usd=1
-tools='Read,Grep,Glob,Bash(jq:*),Bash(grep:*),Bash(greenbelay mine:*),Bash(sort:*),Bash(uniq:*),Bash(head:*),Bash(wc:*)'
+# A prefix rule cannot exclude `sort -o` or `uniq in out`, which write files, so
+# neither is allowed; the retro skill counts with jq instead.
+session_timeout="${RETRO_SESSION_TIMEOUT:-1200}"
+case "$session_timeout" in
+  '' | *[!0-9]*) session_timeout=1200 ;;
+esac
+[ "$session_timeout" -gt 0 ] || session_timeout=1200
+tools='Read,Grep,Glob,Bash(jq:*),Bash(grep:*),Bash(greenbelay mine:*),Bash(head:*),Bash(wc:*)'
 
 # The date n days ago, on BSD and GNU date alike.
 days_ago() {
@@ -179,7 +186,9 @@ usage: retro-weekly [run|install|uninstall|status]
   uninstall  unload and remove the job
   status     {"state":"present|absent|partial"} ("scheduled":false off macOS)
 variables: RETRO_DIR (report directory), RETRO_SKILL (the retro SKILL.md),
-  CLAUDE_CONFIG_DIR (default ~/.claude)
+  CLAUDE_CONFIG_DIR (default ~/.claude), RETRO_MAX_BYTES (largest transcript
+  reviewed, default 104857600), RETRO_SESSION_TIMEOUT (seconds a session may
+  run before it is killed, default 1200)
 USAGE
     exit 0
     ;;
@@ -198,7 +207,17 @@ today=$(date +%F)
 report="$retro_dir/$today.md"
 work=$(mktemp -d) || exit 1
 claude_pid=''
+watchdog_pid=''
+stop_watchdog() {
+  if [ -n "$watchdog_pid" ]; then
+    kill "$watchdog_pid" 2>/dev/null
+    wait "$watchdog_pid" 2>/dev/null
+    watchdog_pid=''
+  fi
+  return 0
+}
 stop_claude() {
+  stop_watchdog
   if [ -n "$claude_pid" ]; then
     kill "$claude_pid" 2>/dev/null
     # Reaped before the work directory goes, so nothing writes into it after.
@@ -236,6 +255,7 @@ transcript_readable() {
 # ---- sessions ---------------------------------------------------------------
 
 total=0
+failed=0
 reviewed=0
 sessions_gap=''
 
@@ -305,9 +325,30 @@ Sessions: $transcript" \
       --output-format json </dev/null >"$work/claude.json" 2>"$work/err" &
     # In the background and waited on, so a TERM is acted on at once.
     claude_pid=$!
+    # The watchdog holds a sleep of its own and reaps it on TERM; it has no fd 3
+    # and no output. On expiry it marks the timeout, then kills claude's children
+    # and claude. Grandchildren past the direct children are not reaped.
+    marker="$work/timeout.$reviewed"
+    (
+      sleep "$session_timeout" 3>&- >/dev/null 2>&1 &
+      sleeper=$!
+      trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+      wait "$sleeper"
+      if kill -0 "$claude_pid" 2>/dev/null; then
+        : >"$marker"
+        pkill -P "$claude_pid" 2>/dev/null
+        kill "$claude_pid" 2>/dev/null
+      fi
+    ) 3>&- >/dev/null 2>&1 &
+    watchdog_pid=$!
     wait "$claude_pid"
     crc=$?
+    stop_watchdog
     claude_pid=''
+    timed_out=''
+    if [ -e "$marker" ] && [ "$crc" -ne 0 ]; then
+      timed_out=1
+    fi
     if [ "$crc" -eq 0 ] && [ "$(jq -r '.is_error' "$work/claude.json" 2>/dev/null)" = false ]; then
       result=$(jq -r '.result // ""' "$work/claude.json")
       cost=$(jq -r '.total_cost_usd // "?"' "$work/claude.json")
@@ -316,8 +357,13 @@ Sessions: $transcript" \
       printf 'total_cost_usd: %s\n\n%s\n' "$cost" "$result" >>"$sections"
     else
       # Exit 0 with is_error (a spent budget, a max-turns stop) fails here too.
+      failed=$((failed + 1))
       rc=$crc
-      printf "Failed: exit %s\n\n\`\`\`\n%s\n%s\n\`\`\`\n" "$rc" "$(jq -r '.subtype // empty, .result // empty' "$work/claude.json" 2>/dev/null | tail -n 5)" "$(tail -n 20 "$work/err")" >>"$sections"
+      if [ -n "$timed_out" ]; then
+        printf 'Failed: timed out after %s s\n\n' "$session_timeout" >>"$sections"
+      else
+        printf "Failed: exit %s\n\n\`\`\`\n%s\n%s\n\`\`\`\n" "$rc" "$(jq -r '.subtype // empty, .result // empty' "$work/claude.json" 2>/dev/null | tail -n 5)" "$(tail -n 20 "$work/err")" >>"$sections"
+      fi
     fi
   done 3<"$work/rows"
 }
@@ -495,5 +541,9 @@ candidate_rulings >"$work/ttd.c"
   exit 1
 }
 
-notify "$total candidates in $(basename "$report")"
+message="$total candidates in $(basename "$report")"
+if [ "$failed" -gt 0 ]; then
+  message="$message; $failed session(s) failed"
+fi
+notify "$message"
 printf '%s\n' "$report"
