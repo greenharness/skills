@@ -46,6 +46,14 @@ class LiveJob(unittest.TestCase):
     def test_orphaned_node_language_server_is_not_held(self):
         self.assertEqual(self.verdict(proc(21, 1, "/u/node", "node /x/node_modules/typescript/lib/tsserver.js"))[1], "")
 
+    def test_one_off_type_checker_under_node_is_not_held(self):
+        # A `pyright src` run matches the language-server test, so it is stopped (SKILL.md says so).
+        p = proc(22, 1, "/u/node", "node /x/node_modules/.bin/pyright src")
+        self.assertTrue(sweep._is_language_server(p))
+        t, why = self.verdict(p)
+        self.assertEqual(why, "")
+        self.assertIsNotNone(t)
+
     def test_interactive_shell_with_flags_is_not_held(self):
         self.assertEqual(self.verdict(proc(31, 1, "/bin/bash", "bash -i"))[1], "")
 

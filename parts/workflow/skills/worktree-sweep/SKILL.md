@@ -56,7 +56,10 @@ server, not an idle interactive shell) also holds it (`a live job runs here:
 pid <n> <name> age <h>h`), so a detached `nohup bash overnight.sh` keeps its
 worktree for `JOB_HOLD_HOURS` (24); an older one is a leftover and is stopped
 with the removal; a job that must outlive that restarts, or `JOB_HOLD_HOURS`
-is raised. A stopped test browser's throwaway profile (`playwright_*` or
+is raised. A one-off type-checker run (`node …/pyright src`) is stopped like a
+server, not held: the language-server test matches any process whose name or
+argument basename starts with a server's name.
+A stopped test browser's throwaway profile (`playwright_*` or
 `puppeteer_*` directly under the temporary directory) is deleted once the
 process is gone (`PROFILE-REMOVED` in the log). A stopped process comes back
 if its tool is asked again. `--procs` does only this, without forge lookups,
