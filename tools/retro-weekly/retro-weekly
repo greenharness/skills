@@ -330,9 +330,11 @@ Sessions: $transcript" \
     # and claude. Grandchildren past the direct children are not reaped.
     marker="$work/timeout.$reviewed"
     (
+      # The trap is set before the sleep starts, so a TERM never misses it.
+      sleeper=''
+      trap '[ -n "$sleeper" ] && kill "$sleeper" 2>/dev/null; exit 0' TERM
       sleep "$session_timeout" 3>&- >/dev/null 2>&1 &
       sleeper=$!
-      trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
       wait "$sleeper"
       if kill -0 "$claude_pid" 2>/dev/null; then
         : >"$marker"

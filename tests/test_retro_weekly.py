@@ -489,35 +489,42 @@ class Leftovers(Retro):
         text = self.report(RETRO_SESSION_TIMEOUT="1")
         self.assertLess(time.time() - started, 15)
         self.assertIn("Failed: timed out after 1 s", text)
-        for pid in pids.read_text().split():
+        found = pids.read_text().split()
+        self.assertTrue(found, "the watchdog's sleep was never recorded")
+        for pid in found:
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(pid), 0)
 
+    def hung_run_alive_after(self, value, seconds=4):
+        # A hung claude would be killed at 1200 s if the value were taken as is:
+        # still running after `seconds` shows the fallback, not the bad value.
+        self.setup_one("exec sleep 31\n")
+        proc = subprocess.Popen(["/bin/sh", str(SCRIPT)], env=self.env(RETRO_SESSION_TIMEOUT=value),
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=True)
+        try:
+            time.sleep(seconds)
+            return proc.poll() is None
+        finally:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+
     def test_the_timeout_defaults_when_invalid(self):
-        # A hung stub would run 1200 s if the value were taken as is: use a quick
-        # claude and read the section only for the fallback of a quick run.
-        for value in ("abc", "0", "-3", "1.5", ""):
-            with self.subTest(value=value):
-                self.setup_one(js({"is_error": False, "result": "candidates: 1"}))
-                done = self.run_script(RETRO_SESSION_TIMEOUT=value)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertNotIn("Failed", next(self.out.glob("*.md")).read_text())
-                shutil.rmtree(self.out)
+        for invalid_timeout in ("abc", "0", "-3", ""):
+            with self.subTest(value=invalid_timeout):
+                self.assertTrue(self.hung_run_alive_after(invalid_timeout))
 
     def test_the_timeout_fallback_is_1200(self):
-        self.setup_one("exec sleep 31\n")
-        env = self.env(RETRO_SESSION_TIMEOUT="1.5")
-        proc = subprocess.Popen(["/bin/sh", str(SCRIPT)], env=env, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
-        time.sleep(4)
-        self.assertIsNone(proc.poll())
-        os.killpg(proc.pid, signal.SIGKILL)
-        proc.wait()
+        self.assertTrue(self.hung_run_alive_after("1.5"))
 
     def test_a_forked_child_of_a_hung_session_is_reaped(self):
         child = self.sandbox / "child-pid"
         self.setup_one(f"sleep 33 &\necho $! > '{child}'\nwait\n")
-        self.run_script(RETRO_SESSION_TIMEOUT="1")
+        started = time.time()
+        done = self.run_script(RETRO_SESSION_TIMEOUT="1")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertLess(time.time() - started, 15)
+        self.assertTrue(child.exists())
         time.sleep(0.5)
         with self.assertRaises(ProcessLookupError):
             os.kill(int(child.read_text()), 0)
