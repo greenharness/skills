@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -33,3 +33,24 @@ Either CI installs or caches Playwright 1.60.0 so the late-fault test runs
 without skipping there, or the late-fault path gets an offline test that
 needs no browser install. The Resolution says which, and names a CI run in
 which that test ran rather than skipped.
+
+## Resolution
+
+gist: CI installs Playwright 1.60.0 and its headless shell (cached), and a missing install fails rather than skips, so the late-fault test runs in CI.
+
+CI now caches `~/.cache/browser-check` and the Playwright browser cache,
+keyed on the pin read from `run.mjs`, installs both with one runner call
+against a `data:` page, and runs the tests with `BROWSER_CHECK_REQUIRED=1`:
+`require_browser` then fails on a missing install instead of skipping. The
+Linux job is pinned to `ubuntu-24.04` (Playwright 1.60.0 has no headless
+shell for ubuntu 26.04, now `ubuntu-latest`; the pin names its
+`holds-until`). The first run, with `ubuntu-latest`, failed on exactly that,
+which is how the pin was found.
+
+Evidence: run 49258265852 (PR #104), conclusion `success` on both jobs:
+`Ran 257 tests ... OK` with no `skipped=` count, so
+`test_fault_after_the_report_reaches_stderr` ran on `ubuntu-24.04` and
+`macos-latest`. Plan: `docs/plans/2026-12-14-browser-check-late-fault-test-in-ci.md`.
+
+Open: nothing warns when a later Playwright supports ubuntu 26.04; the pin's
+`holds-until` comment in `ci.yaml` is the only record.
