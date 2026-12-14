@@ -495,23 +495,26 @@ class Leftovers(Retro):
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(pid), 0)
 
-    def hung_run_alive_after(self, value, seconds=4):
+    def hung_run_alive_after(self, timeout_setting, seconds=4):
         # A hung claude would be killed at 1200 s if the value were taken as is:
         # still running after `seconds` shows the fallback, not the bad value.
         self.setup_one("exec sleep 31\n")
-        proc = subprocess.Popen(["/bin/sh", str(SCRIPT)], env=self.env(RETRO_SESSION_TIMEOUT=value),
+        proc = subprocess.Popen(["/bin/sh", str(SCRIPT)], env=self.env(RETRO_SESSION_TIMEOUT=timeout_setting),
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 start_new_session=True)
         try:
             time.sleep(seconds)
             return proc.poll() is None
         finally:
-            os.killpg(proc.pid, signal.SIGKILL)
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass  # the script already exited: the failure the caller reports
             proc.wait()
 
     def test_the_timeout_defaults_when_invalid(self):
         for invalid_timeout in ("abc", "0", "-3", ""):
-            with self.subTest(value=invalid_timeout):
+            with self.subTest(timeout=invalid_timeout):
                 self.assertTrue(self.hung_run_alive_after(invalid_timeout))
 
     def test_the_timeout_fallback_is_1200(self):
