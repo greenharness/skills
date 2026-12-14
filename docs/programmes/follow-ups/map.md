@@ -76,6 +76,10 @@ checkout's name (t04's Resolution notes the siblings still failed).
   `create-verify-skill`'s `SKILL.md` is wrapped to 80 columns, same words. The 281-column
   front-matter `description` stays one line, since a folded scalar would change the parsed
   text. The PR changed only the expected three files. Nothing filed from its Resolution.
+- 2026-12-14, fold of t14: closed. PR #103 merged (`12d747c`); `worktree-sweep`'s `SKILL.md`
+  says a one-off type-checker run under `node` is stopped as a language server, `classify_proc`
+  unchanged, and `test_one_off_type_checker_under_node_is_not_held` pins it. Nothing filed from
+  its Resolution.
 
 ## Not yet specified
 
