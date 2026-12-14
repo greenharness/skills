@@ -50,6 +50,6 @@ Actual: 9 tests OK; `test_ship_call_alone_and_foreground ... ok` listed; the gre
 
 ## Implementation review
 
-- implementation-review: approve; no findings; model opus.
+- implementation-review: approve-with-changes; 3 findings: plan ticked and result recorded (fixed), ticket wording corrected (fixed); opus. Delta below.
 
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=c7608e0426f7 -->
