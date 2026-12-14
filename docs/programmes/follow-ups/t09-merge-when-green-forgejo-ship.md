@@ -26,3 +26,7 @@ with the same exit-code table as GitHub PRs?
 Either the skill sends Forgejo maintenance PRs to `greengate ship`, with a
 test pinning the text, or the reason Forgejo stays on the curl recipe. Holds
 until the flag has merged once: do not pick this up before then.
+
+## Handoff
+
+held: `greengate.ship.forgejo-merge` is unset and no real Forgejo merge through `greengate ship` is on record (greengate plan 2026-12-12 still lists it under "Still to observe"). Relaunch once one has merged with the flag on.
