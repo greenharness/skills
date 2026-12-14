@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t10-merge-when-green-test-name
 repos: [skills]
 ticket: skills:follow-ups/t10-merge-when-green-test-name
@@ -40,10 +40,16 @@ No change to its assertions or to any skill text. The old name stays in the hist
 
 ## Phases
 
-- [ ] Phase 1 — rename the test method in `tests/test_merge_when_green_ship.py` and close the ticket with its Resolution in `docs/programmes/follow-ups/t10-merge-when-green-test-name.md`
+- [x] Phase 1 — rename the test method in `tests/test_merge_when_green_ship.py` and close the ticket with its Resolution in `docs/programmes/follow-ups/t10-merge-when-green-test-name.md`
 
 ## Verification
 
 Input: `python3 -m unittest -v tests.test_merge_when_green_ship`. Expected: the output has the line `test_ship_call_alone_and_foreground ... ok`, all tests pass, and the test count is unchanged. Input: grep for `test_alone_and_foreground` in `tests/`. Expected: no match.
+
+Actual: 9 tests OK; `test_ship_call_alone_and_foreground ... ok` listed; the grep for the old name in `tests/` returns nothing.
+
+## Implementation review
+
+- implementation-review: approve; no findings; model opus.
 
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=c7608e0426f7 -->
