@@ -23,7 +23,8 @@ writing a real report to a real pipe, which a stub would not exercise.
 1. `.github/workflows/ci.yaml`: cache `~/.cache/browser-check` and the
    Playwright browser cache keyed on `PLAYWRIGHT_VERSION` read from
    `run.mjs`; a step runs the runner once against a `data:` page to
-   install both; the test step sets `BROWSER_CHECK_REQUIRED=1`.
+   install both (the Linux job is pinned to ubuntu-24.04: Playwright 1.60.0
+   has no headless shell for ubuntu-latest, now 26.04); the test step sets `BROWSER_CHECK_REQUIRED=1`.
 2. `tests/test_browser_check.py` `require_browser`: when
    `BROWSER_CHECK_REQUIRED` is set, a missing install fails instead of
    skipping, so a missing install (not a missing node, which the install step
