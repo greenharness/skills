@@ -68,12 +68,11 @@ DEFAULT_ROOTS = [HOME / "Developer"]
 
 # A self-hosted Forgejo is opt-in: set SWEEP_FORGEJO_HOST to its host name.
 # Its token is read from the netrc file; a client certificate, when the host asks
-# for one, comes from SWEEP_FORGEJO_CERT and SWEEP_FORGEJO_KEY.
+# for one, comes from SSL_CLIENT_CERT: the standard PEM with the certificate and
+# its key in one file.
 FORGEJO_HOST = os.environ.get("SWEEP_FORGEJO_HOST", "")
-_cert = os.environ.get("SWEEP_FORGEJO_CERT", "")
-_key = os.environ.get("SWEEP_FORGEJO_KEY", "")
+_cert = os.environ.get("SSL_CLIENT_CERT", "")
 FORGEJO_CERT = Path(_cert).expanduser() if _cert else None
-FORGEJO_KEY = Path(_key).expanduser() if _key else None
 NETRC = HOME / ".netrc"  # check: allow (the standard netrc file; the host is configured)
 
 # The forge is slow over this path -- a single PR lookup measured 13-17s.
@@ -433,10 +432,10 @@ def forgejo_get(repo: Repo, path: str):
     if not tok:
         return None, None
     cert = []
-    if FORGEJO_CERT or FORGEJO_KEY:
-        if not (FORGEJO_CERT and FORGEJO_KEY and FORGEJO_CERT.exists() and FORGEJO_KEY.exists()):
+    if FORGEJO_CERT:
+        if not FORGEJO_CERT.exists():
             return None, None
-        cert = ["--cert", str(FORGEJO_CERT), "--key", str(FORGEJO_KEY)]
+        cert = ["--cert", str(FORGEJO_CERT)]
     ok, out = run(
         [
             "curl", "-sS", "--max-time", str(FORGE_TIMEOUT),

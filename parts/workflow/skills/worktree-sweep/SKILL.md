@@ -134,7 +134,7 @@ data loss. Never "optimise" an UNKNOWN into a HOLD-equivalent that proceeds.
 - **GitHub**: `gh pr list --head <branch> --state all`.
 - **Forgejo**, opt-in: set `SWEEP_FORGEJO_HOST`; the token comes from the
   netrc file, and a client certificate, when the host needs one, from
-  `SWEEP_FORGEJO_CERT` / `SWEEP_FORGEJO_KEY`. Use `GET /pulls/{base}/{head}` —
+  `SSL_CLIENT_CERT` (the standard PEM holding the certificate and its key). Use `GET /pulls/{base}/{head}` —
   one request per branch, ~14s. Do **not** page `/pulls?state=closed`; against
   a slow forge that times out, which is how three PRs were once mis-read as
   absent. That endpoint is keyed on the base branch, so a
