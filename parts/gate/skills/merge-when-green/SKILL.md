@@ -55,6 +55,12 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    ```
    `maintenance`: steps 2 to 4 as written. `rnd`: the **R&D branch** below replaces steps 2 and 4.
 
+   **An `rnd` PR needs the job that posts its green.** Only a CI job posts `greensummit/push-gate` (greengate's `mode` job). A repository can declare `rnd` before its CI has that job (on 2026-12-14, 25 of 27 `rnd` repositories had none), and then the status never comes. So before taking the R&D branch, check that the PR head's workflows post it:
+   ```bash
+   git -C <worktree> grep -l 'greensummit/push-gate' <head-sha> -- .github/workflows .forgejo/workflows
+   ```
+   No file: judge the PR in `maintenance` (every check green, 1c's path), and say in one line `rnd declared, but no CI job posts greensummit/push-gate: judged on every check`. A file: the R&D branch, as written.
+
 1b. **Docs-only exemption: no checks to wait for.** When the repository has no CI at all and the PR changes only documentation, there is nothing to poll: merge after step 3's read. Both must hold:
    - **No CI on the repository:** no workflow file under `.github/workflows/` or `.forgejo/workflows/`, and no Actions run recorded for any commit (`actions/tasks` is empty, or the forge has no workflows). A repository with a workflow file is not exempt, even if its runs are slow or have not started.
    - **Docs-only PR:** every changed file is under `docs/` or is a root `*.md`. Check with `git diff --name-only <base>...<head>` on the PR head, read as its own step. Any other path (code, tests, config, a workflow file) puts the PR back on the normal poll.
@@ -190,7 +196,7 @@ It polls the head sha's checks to a deadline (`--wait SECONDS`, default 3600; th
 
 ## R&D branch (`rnd` PRs only)
 
-An `rnd` PR runs no build or test in CI. One job verifies the push gate's signed note on the head and posts the commit status `greensummit/push-gate`; main runs the full suite after the merge and posts `greensummit/main-tests` (`ci.red-rnd-main-is-fixed-forward`).
+An `rnd` PR whose CI posts `greensummit/push-gate` (1a) runs no build or test in CI. One job verifies the push gate's signed note on the head and posts the commit status `greensummit/push-gate`; main runs the full suite after the merge and posts `greensummit/main-tests` (`ci.red-rnd-main-is-fixed-forward`).
 
 - **Green** is the `greensummit/push-gate` status `success` on the head sha. Other checks on the PR do not decide. On GitHub read the newest one with `gh api repos/<owner>/<repo>/commits/<sha>/statuses --jq '[.[] | select(.context=="greensummit/push-gate")][0].state'`; on another forge, its statuses API, where a terminal state wins over `pending`. An agent's word, a local run or a missing status is never green.
 - **Missing**: wait as for a PR with no checks. Print `waiting for greensummit/push-gate on <short sha>` once, and again only when the state changes. Stop after 30 minutes with `TIMEOUT: greensummit/push-gate never posted on <short sha>` and the command to re-check; never merge on a timeout.
