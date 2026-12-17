@@ -19,76 +19,42 @@ If no slug is given in start mode, derive a short kebab-case one from the task a
 
 ## Start
 
-### Check what is in flight (before the worktree exists)
+### Start the worktree
 
-Another session may already work this change, or may have just landed it.
 From `<repo-root>`, for each repository the plan's `repos:` names (else the
 current repository), run:
 
 ```bash
-git fetch origin -q
-greenbelay board --repo <repo> --fetch
+greenbelay worktree start <repo-root> <slug> --branch <branch-name> [--ticket <key>]
 ```
 
-- Read the board whole: never pipe it into `head` or `tail` (greenbelay
-  refuses that as `survey-trimmed`). On 2026-11-30 a cut at 15 lines hid
-  the worktree of a session that was already doing the same ticket. Filter
-  with `grep` when the output is long. Never cut it.
-- For each worktree, branch or plan of another session that overlaps this
-  task, write one line: what it is, and the next action. Read its plan or
-  pull request, message that session (`ListAgents` names the peers,
-  `SendMessage` reaches one), or ask the person. Create the worktree below
-  only when no other session already works this change.
-- A commit under "just landed" that already does this task: stop and tell
-  the person.
-- When `greenbelay board --help` fails (greenbelay absent), run
-  `git log --oneline HEAD..origin/<default>` instead and say the board is a
-  gap.
-- Done when every overlap has a next action, or the output names none.
-  Then create the worktree.
+It fetches, reads the board, adds the worktree with `--no-track`, and
+bootstraps dependencies frozen to the lockfile. stdout is the worktree path:
+`cd` into it. Run it bare and read the exit status; never pipe it or the
+board into `head` or `tail` (greenbelay refuses that as `survey-trimmed`).
 
-### Create the worktree
+- Exit 1 is the open decision: another unmerged board entry works the same
+  branch or ticket, and the JSON lists it. Write one line per entry (what it
+  is, the next action), read its plan or pull request, message that session
+  (`ListAgents`, `SendMessage`) or ask the person. Start again only when no
+  other session works this change.
+- On any exit, read the board's "just landed" list: a commit there that
+  already does this task means stop and tell the person. On exit 0 the verb
+  matched no entry on this branch or ticket; a session on another branch doing
+  the same change is for you to spot in that list.
+- Exit 3 (fetch or board unavailable) creates nothing: run `git fetch origin`
+  and `git log --oneline HEAD..origin/<default>`, say the board is a gap, and
+  make the worktree with `git worktree add --no-track` from `origin/<default>`.
+  The same fallback applies where greenbelay is absent.
+- Pick `<branch-name>` by this repo's convention (`git branch -a`).
+- After the bootstrap `git status --short` must be empty. A lockfile that
+  changed means the wrong installer: undo it, never commit it. A bootstrap
+  that fails is a blocker report before any edit.
+- Copy gitignored inputs (an `.env`, a certificate) from the live checkout only
+  when the gate names them. Never symlink `node_modules` into the worktree.
+- A branch that already exists (an earlier session's worktree): run
+  `git branch --unset-upstream` in it.
 
-```bash
-cd <repo-root>
-git worktree add --no-track ../<repo>-wt-<slug> -b <branch-name> origin/main
-```
-
-- `--no-track` is required. Without it git makes the new branch track `origin/main` (or `origin/dev`), and `amont land` pushes to the upstream: the work lands on the default branch with no pull request. This happened twice in one week (2026-10-21, 2026-10-25) on a repository whose default branch no hook guards.
-- A branch that already exists (an earlier session's worktree): run `git branch --unset-upstream` in it.
-
-- Pick `<branch-name>` following this repo's existing convention (check recent branch names via `git branch -a` / `git log --all --oneline -20` if unsure — e.g. `feat/…`, `fix/…`).
-- After creating it, `cd` into the new worktree path for the rest of the task. Confirm you're on the right branch with `git branch --show-current` before editing.
-- Do NOT symlink `node_modules` or other deps into the worktree as a shortcut — it has broken dev-server file resolution before (see `application_landscape_e2e_debug_traps` project memory). Let the worktree install its own deps — the next step does it.
-
-### Bootstrap dependencies (before the first commit)
-
-A fresh worktree has no `node_modules`, `.venv` or build cache. The plan
-commit below is the FIRST commit, and where amont is installed that commit
-runs the project's tests at pre-commit — so without this step the very first
-gate fails with "command not found" and the session stops to install.
-Bootstrap once here, from the worktree root, frozen to the lockfile so the
-tree stays clean:
-
-| Present at the root | Run |
-| --- | --- |
-| `relais.toml` with a `[[verification.profiles.*.setup]]` | that `argv`, first — it is the declared bootstrap |
-| `pnpm-lock.yaml` | `pnpm install --frozen-lockfile` |
-| `package-lock.json` | `npm ci` |
-| `yarn.lock` | `yarn install --immutable` (Yarn 1: `--frozen-lockfile`) |
-| `uv.lock` | `uv sync --frozen` |
-| `go.mod` | `go mod download` (respects the repo's `GOTOOLCHAIN` pin) |
-| `Cargo.lock` | `cargo fetch` (`rustup run <pin>` when the repo pins a channel) |
-
-- A monorepo installs from the root only, never per package.
-- Run it bare and read the exit status; never pipe it through `tail`.
-- `git status --short` afterwards must be empty. A lockfile that changed
-  means the wrong installer or version — undo it, do not commit it.
-- Gitignored inputs the gate needs (an `.env` for Playwright, a local
-  certificate) are copied from the live checkout only when the gate names
-  them; never copy them speculatively.
-- An installer that fails is a blocker report before any edit, not
-  something to work around inside the task.
 
 ### Refresh the fleet pack (when the repository vendors one)
 
@@ -276,8 +242,13 @@ below names one of them.
   for 7 days (`greenbelay attestations` lists what stays and why).
 - **F4. Commit.** Where amont is installed this commit IS the project gate
   (the gate runs the tests at pre-commit); only a repo without amont runs a
-  separate `make check` or equivalent here. Run `git status` first and
-  stage explicit paths.
+  separate `make check` or equivalent here. Commit with
+  `greengate commit <path>… -m <subject>`: it stages only the paths you name,
+  proves HEAD moved and prints the sha. Run `git status` first to choose the
+  paths, and give the subject yourself. Exit 10 refused before staging: fix
+  what it names. 11 a hook rejected it (paths stay staged): fix the finding
+  and run it again. 12 HEAD did not advance: inspect `git log` and the index
+  before anything else. Run `amont agents-md` yourself and name its block.
 - **F4b. Implementation review** (skipped
   when the branch carries no plan). One independent reviewer reads the
   diff against the plan and the active rules. The greenbelay
@@ -666,19 +637,21 @@ below names one of them.
   after the merge in F9, or once the push succeeds (`amont land` exit 0,
   or `git ls-remote` after a `git push`) for a PR that F9 left open. It is never "cleanup for
   later": skipping it has left merged worktrees behind.
-  1. Remove this worktree from the **primary** checkout (not from inside
-     itself), using `git -C` so no `cd` persists. First `cd <repo-root>`, in
-     its own call, when the session's working directory is this worktree
-     (or was last reported as it): relais spawns its worker with the
+  1. Remove this worktree from the **primary** checkout, never from inside
+     itself. First `cd <repo-root>`, in its own call, when the session's
+     working directory is this worktree: relais spawns its worker with the
      session's cwd, so removing that directory makes every spawn fail with
-     `ENOENT`, the plugin goes quiet and a live run is marked `mod_gone`
-     (seen 2026-11-07). If an orphan lease already holds a worktree,
-     continue in a fresh one on a new branch; never force the lease.
+     `ENOENT` and a live run is marked `mod_gone` (seen 2026-11-07).
      ```bash
-     git -C <repo-root> worktree remove ../<repo>-wt-<slug>
+     greenbelay worktree finish <worktree-path>
      ```
-     If it refuses because of untracked files, inspect them first. Don't
-     `--force` blindly: it may be legitimate leftover build output, but check.
+     It removes only merged, clean, unowned work and never uses `--force`;
+     exit 1 names what it judged unsafe (an untracked file, an unpushed
+     commit, a PR not yet merged). For a PR F9 left open, whose commits are
+     pushed and whose clean tree you keep, use `finish --abandon` (it needs a
+     clean tree, every commit on a remote and no owner) or keep the worktree
+     and say so. Inspect the rest before deciding; do not force. If an orphan lease
+     already holds a worktree, continue in a fresh one on a new branch.
   2. Sweep the other worktrees in this repo. A merged PR elsewhere does not
      clean itself up. Run it from the primary checkout: after step 1 the
      shell's cwd can be the worktree just removed.
@@ -958,14 +931,17 @@ than redoing work the handoff names as done.
 ## Cleanup (abandon)
 
 ```bash
-cd <repo-root>
-git status --short              # sanity check what's about to be discarded, from the worktree path
-git worktree remove --force ../<repo>-wt-<slug>
-git branch -D <branch-name>     # only if the branch was never pushed / isn't needed
-python3 ~/.claude/skills/worktree-sweep/sweep.py --lsp --apply   # stop its language servers
+greenbelay worktree finish <worktree-path> --abandon
 ```
 
-Confirm with the user before this mode if the worktree has any uncommitted work — this is the one destructive path in this skill.
+It needs a clean tree, every commit on a remote and no owner, and deletes the
+branch guarded on the judged tip. On exit 1 it names what it would lose: show
+that to the person, who decides to commit and push it, or to remove the work by
+hand (`git worktree remove --force`, `git branch -D`) after they confirm. Then
+`python3 ~/.claude/skills/worktree-sweep/sweep.py --procs --apply` stops its
+language servers.
+
+Only the by-hand removal can lose work, and it waits for the person's confirmation.
 
 ## Never
 

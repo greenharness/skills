@@ -91,7 +91,7 @@ expert profiles review the code at the branch's close (worktree-task F4b),
 beside implementation-review. Propose it with
 
 ```sh
-greenbelay plan-panel --code-review <plan.md>
+greenbelay plan-panel --code-review --repos <a,b> <plan.md>
 ```
 
 which prints, per repository, `<repo><TAB><profiles>`, or
@@ -217,25 +217,30 @@ edits cost more of the session's context than the four reviews they applied.
     instead of edits. `blocking` findings, and findings that fix a wrong
     or unverifiable statement, are exempt and stay edits.
 - Record the round, BEFORE the plan is edited (it saves the reviewed body
-  only while the file still holds it), with one object per finding on
-  stdin; `section` is the plan heading it is about, `area` one of
-  cli|ui|screen|ops|contract|lang:<x> when it is clear:
+  only while the file still holds it). Name each finding as `role#n` (the
+  reviewer's seat and its finding number); severity is read from the
+  transcript, nothing goes on stdin:
 
   ```sh
-  echo '[{"role":"tui","severity":"high","disposition":"accepted","section":"Behaviour","area":"cli"}]' \
-    | greenbelay plan-review record <plan.md>
+  greenbelay plan-review record <plan.md> --accept tui#1,unix#3 \
+    --reject backend#2 --note backend#2='why' --decision tui#4
   ```
 
-  It prints `wrote N rows (round R, plan <sha12>)`. Exit 1 (ledger or a
-  missing agent id) is reported in one line and never stops the review.
+  `--decision` is a 👉 decision for the person; a `--reject` carries its
+  reason as `--note`. A greenbelay that rejects these flags (`greenbelay
+  plan-review record --help` shows a stdin JSON array only) takes the same
+  round as `[{"role":"tui","severity":"high","disposition":"accepted",
+  "n":1}]` on stdin, and `plan-apply` as `[{"role":"tui","finding":1}]`. A finding you leave unlisted
+  prints `{"open":...}` and exits 3 with nothing written: dispose of it and
+  run again. Exit 1 (rows already recorded, ledger) is reported in one line
+  and never stops the review.
 - `cp` the plan to a scratch file first: round 2's diff is `diff -u`
   against that copy.
 - Apply the accepted findings with no model: each reviewer's `Patches:`
-  block is read from the transcript, so stdin names only the findings:
+  block is read from the transcript:
 
   ```sh
-  echo '[{"role":"tui","finding":1},{"role":"unix","finding":3}]' \
-    | greenbelay plan-apply <plan.md>
+  greenbelay plan-apply <plan.md> --accept tui#1,unix#3
   ```
 
   It prints `applied tui#1 <section>` or `unmatched tui#3: <reason>` per

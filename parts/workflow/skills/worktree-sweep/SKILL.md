@@ -63,7 +63,8 @@ A stopped test browser's throwaway profile (`playwright_*` or
 `puppeteer_*` directly under the temporary directory) is deleted once the
 process is gone (`PROFILE-REMOVED` in the log). A stopped process comes back
 if its tool is asked again. `--procs` does only this, without forge lookups,
-for right after a `git worktree remove` by hand; `--lsp` is an alias.
+for right after a one-off removal; `--lsp` is an alias. A task's own
+worktree is removed by `greenbelay worktree finish`, not by this sweep.
 
 Removals are automatic under `--apply` — no per-worktree confirmation. That is
 deliberate: every gate below must pass first, and a swept worktree is one
