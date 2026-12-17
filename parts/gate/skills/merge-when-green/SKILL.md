@@ -83,21 +83,22 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
 **One call: `greengate ship`.** Read step 2b first (it stays prose). Then run, alone in its command:
 
 ```bash
-greengate ship <n>
+greengate ship <n> --wait 540
 ```
 
-It polls the head sha's checks to a deadline (`--wait SECONDS`, default 3600; the Bash tool caps a foreground call at 600 s, so run it in the background and read its result when it exits, or pass `--wait 540` and run it again on exit 11), judges them, merges with a merge commit pinned to the judged sha, verifies the merge and fast-forwards the live checkout. Never run `gh pr merge` or `--auto` beside it, and never merge by hand on any exit but a reasoned 1. Standard output is one line on success (`merged #<n> <sha7>; live: <state>`); standard error carries `why:` and `next:` lines. Act on the exit code:
+It polls the head sha's checks to a deadline (`--wait SECONDS`, default 540, above 570 refused; the Bash tool ends a foreground call at 600 s, so run it with `--wait 540` and a Bash `timeout` of 600000 ms, and run it again on exit 75 with the exact command on the last `rerun:` line of stderr; under `run_in_background` it behaves the same and ends with that line), judges them, merges with a merge commit pinned to the judged sha, verifies the merge and fast-forwards the live checkout. Never run `gh pr merge` or `--auto` beside it, and never merge by hand on any exit but a reasoned 1. Standard output is one line on success (`merged #<n> <sha7>; live: <state>`); standard error carries `why:` and `next:` lines. Act on the exit code:
 
 | Exit | Meaning | Do |
 | ---- | ------- | -- |
 | 0 | Merged and verified (or already merged) | Read `live:`; if the checkout did not fast-forward, run step 6's manual fast-forward. Then step 7 (handoff). |
 | 10 | A check is red; nothing merged | Read the failing job's log, fix in the worktree (worktree-task F2 budget, then F1). Never merge by hand. |
-| 11 | Checks pending at the deadline, blocked or unreadable, or the PR could not be re-read before the merge; nothing merged | Report the check, then run `greengate ship <n>` again (every rerun, also after exit 12, counts toward a total of 3); after that read the PR with `gh pr view <n>` and report why. Never merge by hand. |
+| 75 | Checks still pending at the cap; nothing merged | Run the `rerun:` line again, at most 6 times in all (about the old hour); then report `TIMEOUT: checks still pending on <short sha>` with the check names and stop. These reruns do not count toward the 3 of exits 11 and 12. Never merge by hand. |
+| 11 | Blocked or unreadable: a check that cannot be judged, the PR needs a review, or reads failed five times in a row; nothing merged | Read `why:`. When it says reads of the checks or the PR failed, run `greengate ship <n> --wait 540` again (every rerun, also after exit 12, counts toward a total of 3). When a check cannot be judged or the PR needs a review, read the PR with `gh pr view <n>`, report why and stop: a rerun would end the same. Never merge by hand. |
 | 12 | Not mergeable: closed, conflicting, head moved, merged at another head, or the forge rejected the merge | Read `why:`. A conflict: resolve in the worktree (worktree-task F1), push, ship again. A moved head: ship again. A foreign merge or a rejection: report it. |
 | 13 | Outcome unknown: the merge was requested and could not be read back, or the PR does not read as merged | Read the PR with `gh pr view <n> --json state,mergeCommit` before anything else. Never run `ship` blindly twice. |
 | 1 | Environment or credential failure, or no PR found | Report the `why:` line, check with `gh pr view <n>` that the PR is not already merged, then follow the **Manual path**. |
 | 2 | Usage error | Run `greengate ship --help`: a missing subcommand means greengate is too old, so follow the **Manual path** and report it; otherwise fix the arguments. |
-| 130, 143 | Interrupted before the merge request; nothing merged | Report; run again if still wanted. |
+| 130, 143 | Interrupted before the merge request; nothing merged | Report; run the `rerun:` line again if still wanted. |
 
 **Manual path** (steps 2 to 6): for Forgejo and the other cases in 1c, and the fallback when `ship` exits 1. `greengate ship` does steps 2, 3, 4, 5 and 6 itself.
 
