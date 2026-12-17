@@ -19,12 +19,12 @@ class MergeWhenGreenShip(unittest.TestCase):
 
     def test_each_exit_code_has_a_row(self):
         table = section("| Exit |", "**Manual path** (steps")
-        for code in ("0", "1", "2", "10", "11", "12", "13", "130, 143"):
+        for code in ("0", "1", "2", "10", "11", "12", "13", "75", "130, 143"):
             self.assertRegex(table, rf"(?m)^\| {re.escape(code)} \|", code)
 
     def test_never_merges_by_hand_on_red_or_pending(self):
         table = section("| Exit |", "**Manual path** (steps")
-        self.assertEqual(table.count("Never merge by hand"), 2)
+        self.assertEqual(table.count("Never merge by hand"), 3)
 
     def test_row_actions(self):
         table = section("| Exit |", "**Manual path** (steps")
@@ -35,6 +35,7 @@ class MergeWhenGreenShip(unittest.TestCase):
             "2": "greengate ship --help",
             "10": "Never merge by hand",
             "11": "Never merge by hand",
+            "75": "`rerun:` line",
             "12": "why:",
             "13": "gh pr view",
             "130, 143": "nothing merged",
@@ -45,8 +46,9 @@ class MergeWhenGreenShip(unittest.TestCase):
 
     def test_ship_call_alone_and_foreground(self):
         self.assertIn("alone in its command:", TEXT)
-        self.assertIn("run it in the background", TEXT)
         self.assertIn("--wait 540", TEXT)
+        self.assertIn("600000 ms", TEXT)
+        self.assertNotIn("default 3600", TEXT)
 
     def test_exit_13_reads_before_rerun(self):
         row = section("| 13 |", "| 1 |")
