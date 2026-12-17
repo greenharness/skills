@@ -938,10 +938,10 @@ It needs a clean tree, every commit on a remote and no owner, and deletes the
 branch guarded on the judged tip. On exit 1 it names what it would lose: show
 that to the person, who decides to commit and push it, or to remove the work by
 hand (`git worktree remove --force`, `git branch -D`) after they confirm. Then
-`python3 ~/.claude/skills/worktree-sweep/sweep.py --lsp --apply` stops its
+`python3 ~/.claude/skills/worktree-sweep/sweep.py --procs --apply` stops its
 language servers.
 
-Confirm with the user before this mode if the worktree has any uncommitted work — this is the one destructive path in this skill.
+Only the by-hand removal can lose work, and it waits for the person's confirmation.
 
 ## Never
 
