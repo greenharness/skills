@@ -226,7 +226,11 @@ edits cost more of the session's context than the four reviews they applied.
     --reject backend#2 --note backend#2='why' --decision tui#4
   ```
 
-  `--decision` is a 👉 decision for the person. A finding you leave unlisted
+  `--decision` is a 👉 decision for the person; a `--reject` carries its
+  reason as `--note`. A greenbelay that rejects these flags (`greenbelay
+  plan-review record --help` shows a stdin JSON array only) takes the same
+  round as `[{"role":"tui","severity":"high","disposition":"accepted",
+  "n":1}]` on stdin, and `plan-apply` as `[{"role":"tui","finding":1}]`. A finding you leave unlisted
   prints `{"open":...}` and exits 3 with nothing written: dispose of it and
   run again. Exit 1 (rows already recorded, ledger) is reported in one line
   and never stops the review.

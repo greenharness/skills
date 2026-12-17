@@ -37,10 +37,15 @@ board into `head` or `tail` (greenbelay refuses that as `survey-trimmed`).
   branch or ticket, and the JSON lists it. Write one line per entry (what it
   is, the next action), read its plan or pull request, message that session
   (`ListAgents`, `SendMessage`) or ask the person. Start again only when no
-  other session works this change. A commit under "just landed" that already
-  does this task: stop and tell the person.
-- Exit 3 (fetch or board unavailable): run `git log --oneline
-  HEAD..origin/<default>` and say the board is a gap.
+  other session works this change.
+- On any exit, read the board's "just landed" list: a commit there that
+  already does this task means stop and tell the person. On exit 0 the verb
+  matched no entry on this branch or ticket; a session on another branch doing
+  the same change is for you to spot in that list.
+- Exit 3 (fetch or board unavailable) creates nothing: run `git fetch origin`
+  and `git log --oneline HEAD..origin/<default>`, say the board is a gap, and
+  make the worktree with `git worktree add --no-track` from `origin/<default>`.
+  The same fallback applies where greenbelay is absent.
 - Pick `<branch-name>` by this repo's convention (`git branch -a`).
 - After the bootstrap `git status --short` must be empty. A lockfile that
   changed means the wrong installer: undo it, never commit it. A bootstrap
@@ -239,9 +244,11 @@ below names one of them.
   (the gate runs the tests at pre-commit); only a repo without amont runs a
   separate `make check` or equivalent here. Commit with
   `greengate commit <path>… -m <subject>`: it stages only the paths you name,
-  proves HEAD moved and prints the sha. You choose the paths and the subject.
-  Exit 10 refused before staging, 11 a hook rejected it (paths stay staged),
-  12 HEAD did not advance. Run `amont agents-md` yourself and name its block.
+  proves HEAD moved and prints the sha. Run `git status` first to choose the
+  paths, and give the subject yourself. Exit 10 refused before staging: fix
+  what it names. 11 a hook rejected it (paths stay staged): fix the finding
+  and run it again. 12 HEAD did not advance: inspect `git log` and the index
+  before anything else. Run `amont agents-md` yourself and name its block.
 - **F4b. Implementation review** (skipped
   when the branch carries no plan). One independent reviewer reads the
   diff against the plan and the active rules. The greenbelay
@@ -640,7 +647,10 @@ below names one of them.
      ```
      It removes only merged, clean, unowned work and never uses `--force`;
      exit 1 names what it judged unsafe (an untracked file, an unpushed
-     commit). Inspect that before deciding; do not force. If an orphan lease
+     commit, a PR not yet merged). For a PR F9 left open, whose commits are
+     pushed and whose clean tree you keep, use `finish --abandon` (it needs a
+     clean tree, every commit on a remote and no owner) or keep the worktree
+     and say so. Inspect the rest before deciding; do not force. If an orphan lease
      already holds a worktree, continue in a fresh one on a new branch.
   2. Sweep the other worktrees in this repo. A merged PR elsewhere does not
      clean itself up. Run it from the primary checkout: after step 1 the
@@ -925,7 +935,9 @@ greenbelay worktree finish <worktree-path> --abandon
 ```
 
 It needs a clean tree, every commit on a remote and no owner, and deletes the
-branch guarded on the judged tip. Then
+branch guarded on the judged tip. On exit 1 it names what it would lose: show
+that to the person, who decides to commit and push it, or to remove the work by
+hand (`git worktree remove --force`, `git branch -D`) after they confirm. Then
 `python3 ~/.claude/skills/worktree-sweep/sweep.py --lsp --apply` stops its
 language servers.
 
