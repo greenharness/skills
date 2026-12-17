@@ -41,6 +41,8 @@ class MergeWhenGreenShip(unittest.TestCase):
             "130, 143": "nothing merged",
         }
         self.assertNotIn("pending", rows["11"])
+        self.assertIn("at most 6 times", rows["75"])
+        self.assertIn("TIMEOUT: checks still pending", rows["75"])
         self.assertEqual(set(rows), set(want))
         for code, phrase in want.items():
             self.assertIn(phrase, rows[code], code)
