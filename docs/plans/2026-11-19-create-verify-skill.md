@@ -424,12 +424,13 @@ and never started the service.
 - Counted: 10 measurable runs, 9 pass, 1 fail. Wall minutes of the 8 passes
   with a measured time: median about 4.5, range 1.6 to 7.4 (t14's pass time
   is n/d). Repairs, counting only a fix followed by a re-run: 1 in 5 runs,
-  0 in 5, so 0.5 per run (median 0.5). Retries with no fix (t41, t45) are
+  0 in 5, so 0.5 per run; counting only the 2 rows whose fix is known
+  (t21, t24) it is 0.2, still above the baseline's 0. Retries with no fix (t41, t45) are
   not repairs.
 - Four more duro-app sessions ran the launcher without the Skill call; they
   are not counted (they passed or are n/d).
 - Blockers that were the skill's own: Launch's fixed deadline on a loaded
-  host (fixed in #173), the missing origin suffix (#181), a dev-server
+  host (lengthened in #173, still stalled at t45), the missing origin suffix (#181), a dev-server
   re-bundle line (#179). The recurring blocker outside the skill was the
   push-preview gate, which held most UI runs before push.
 
@@ -450,7 +451,7 @@ By the Verification rule, read literally:
   `generated-from` step; there were 0.
 - drop: **met for duro-app**. Its baseline has 0 repairs, so the rule
   decides on wall time and blockers alone: median wall rose from 2.5 min to
-  about 4.5, repairs from 0 to 0.5 per run, and the blockers went from none
+  about 4.5, repairs from 0 to between 0.2 and 0.5 per run, and the blockers went from none
   to host load and the push-preview gate. Neither repairs nor wall time
   improved.
 - widen: not met for duro-app on the rule's test. For sre-agent the numbers
@@ -461,7 +462,7 @@ Widening is chosen anyway, as a judgement that overrides the drop result,
 for these reasons. The baselines measured work of another shape: neither
 repository's baseline ever started the app, so a rise in wall time is the
 cost of F2 now starting and driving it, not a slowdown (9 of 10 duro-app
-runs passed that F2, in a median 4.5 min, where none was attempted before).
+runs passed that F2, in a median 4.5 min, where neither of the 2 measurable baseline plans started the app).
 No run hit a stale step. Both failed runs (t41, t45) were host overload
 (load average 480 to 840), not a wrong step. They did show the skill is
 load-sensitive: t45 stalled on 12-13, after #173 (11-20) lengthened Launch's
