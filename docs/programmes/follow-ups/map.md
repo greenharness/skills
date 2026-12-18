@@ -80,6 +80,11 @@ checkout's name (t04's Resolution notes the siblings still failed).
   Playwright 1.60.0, runs with `BROWSER_CHECK_REQUIRED=1`, and the Linux job is pinned to
   `ubuntu-24.04` (no headless shell for 26.04). Filed from its final answer: [t15](t15-ci-runner-pin-holds-until-check.md),
   nothing warns when the pin can be lifted, ready.
+- 2026-12-19, fold of t01: closed. PR #115 merged; the plan's Outcome widens the verify
+  skill (an override of the rule's drop result for duro-app; no `--check`, 0 stale steps).
+  Filed from its Resolution: [t17](t17-widen-verify-skill-to-application-landscape.md),
+  the first widening, ready; [t18](t18-verify-launch-under-host-load.md), Launch under
+  host load, ready.
 
 ## Not yet specified
 
