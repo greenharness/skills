@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -30,3 +30,13 @@ same tree?
 A per-item table in the plan's Observed: "keep Opus" with the missed blocker
 named, or "passes the lean check", handed to the person as a choice between
 the full replay and a switch.
+
+## Resolution
+
+gist: keep Opus; Sonnet approved a real, fixed blocker twice on the first item.
+
+The lean check (plan `docs/plans/2026-12-18-implementation-review-model-replay.md`,
+Observed) re-ran the homelab-preview-operator review of `84f1101` on Sonnet
+with relais routing off: both runs approved, missing the Opus blocker (a helper
+mutating its slice argument), which the author fixed in `55e683e`. Spend $0.99
+API-equivalent. No switch, so nothing to log in ADR-0042.

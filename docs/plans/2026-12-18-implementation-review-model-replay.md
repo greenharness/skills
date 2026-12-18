@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t16-implementation-review-model-replay
 repos: [skills]
 ticket: skills:follow-ups/t16-implementation-review-model-replay
@@ -83,7 +83,29 @@ next step only if this check passes.
 
 ## Observed
 
-(filled in Phase 3)
+Result: **keep Opus**, at the first item (2026-12-18).
+
+| item | Opus `[blocking]` (Round 1) | Sonnet A | Sonnet B (retry) | cost |
+|---|---|---|---|---|
+| homelab-preview-operator `84f1101` | helper mutates the slice it is given (`values.immutable-by-default`); fixed after review in `55e683e` "OIDC helper returns a copy" | approve, missed | approve, missed | $0.25 + $0.30 |
+
+- Candidates: 232 Round 1 reviews with a `[blocking]` finding; 14 trees
+  resolved to commits (`tree-sha` over local and PR refs); 8 had their brief
+  recoverable whole (reviewers read briefs in pages; pages stitched by line
+  number, kept only when gap-free to end of file). Only item 01 ran: the
+  stop rule fired on it.
+- Deviation, model check: `claude -p` runs were first routed by relais's
+  session router (`modelUsage` Sonnet+Haiku, then Haiku alone, $0.02, which
+  caught the blocker). Both discarded; reruns with `RELAIS_SESSION_ROUTING=off`
+  show `claude-sonnet-5-5` only. The check is "Sonnet only", Haiku included.
+- Spend: $0.55 kept, $0.44 discarded, $0.99 in all (API-equivalent).
+- Clean-up: replay worktrees removed by trap; `refs/review-replay/*` deleted in
+  every repository fetched.
+- Reading: one item is thin evidence, as Risks says, but it is the failure the
+  seat exists for: a real, fixed blocker that Sonnet approved twice. A full
+  replay would not change the decision cheaply; implementation-review stays
+  on Opus. A Haiku-routed run caught it once, so a miss is not about model
+  size alone; that is noise, not a reason to retry.
 
 ## Non-goals
 
