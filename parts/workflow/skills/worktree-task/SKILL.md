@@ -809,24 +809,28 @@ If anything is in flight, say what it is and print no handoff line.
      filing, so leave it.
    - File the lines that carry this session's id, and every line dated two
      or more days before today (an orphan: its session is gone).
-   - Each filed line becomes a `task` ticket, `mode = "afk"`, with
-     `## Look at` and `## Answer looks like`, and `due` from `due=`. It
-     goes in the plan's programme map, or else in this repository's
+   - Each filed line becomes a `task` ticket, `mode = "afk"`, in the
+     plan's programme map, or else in this repository's
      `docs/programmes/follow-ups/` (write its `map.md` on first use).
      That `map.md` begins with three front matter lines: `+++`,
      `status = "standing"`, `+++`. An existing one without front matter
      gets the same three lines when you file into it.
-   - Number the ticket after a fetch: `git fetch origin -q`, then take the
-     highest `<letters><digits>` id among the tickets on `origin/main` in
-     that directory, and add 1. Never number from the local tree: another
-     worktree may have taken the number. Skip a non-ticket directory such as
-     `f18-assets/`.
+   - Create the ticket with relais, which reserves its id on the remote
+     (ADR-0116). Never pick an id yourself, and never number from a tree:
+     ```bash
+     relais programme new-ticket <slug> --name '<name>' --type task --mode afk [--due YYYY-MM-DD]
+     ```
+     - Exit 0: stdout is `<pair>\t<path>`. Fill the file's `## Question`,
+       `## Look at` and `## Answer looks like` from the line.
+     - Exit 23: the remote cannot be reached and nothing was written. The
+       line stays unfiled: append it back below.
+     - Exit 1: the remote refused the reservation. Report its stderr line,
+       and append the line back.
    - Append each line not filed back to `inbox.md`, one `>>` each, then
      delete your own take and the leftovers you read, nothing else.
-     `relais programme check --with-ref origin/main <dir>`, when relais is
-     installed, exits 0. On a refusal (`renumber to f<M>`), or the decisions
-     `follow-ups` warning at push, renumber the ticket and its references to
-     `f<M>` and push again.
+     `relais programme check --with-ref origin/main <dir>` exits 0. A
+     ticket it reports as never allocated is renamed with
+     `relais programme rename-ticket <slug> <stem>`.
 2. **Write the handoff** into the repository, never into memory or a file
    outside it.
    - **In a programme:** replace the map's `## Handoff` section (between
