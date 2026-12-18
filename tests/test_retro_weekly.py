@@ -7,6 +7,7 @@ relais or claude never answers. `claude -p` and launchd are stubbed, not run.
 import json
 import os
 import re
+import select
 import shlex
 import shutil
 import signal
@@ -143,6 +144,52 @@ class Retro(unittest.TestCase):
         }
         doc.update(over)
         return doc
+
+    def kill_group(self, proc):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+
+    def wait_fifo(self, fifo, timeout=10):
+        # Opened non-blocking and polled: a stub that never starts fails the test, it does not hang it.
+        fd = None
+        end = time.monotonic() + timeout
+        while fd is None:
+            try:
+                fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError:
+                fd = None
+            if fd is None:
+                time.sleep(0.05)
+        try:
+            while time.monotonic() < end:
+                ready, _, _ = select.select([fd], [], [], 0.2)
+                if ready and os.read(fd, 64):
+                    return
+        finally:
+            os.close(fd)
+        self.fail("the claude stub never started")
+
+    def kill_pidfile(self, pidfile):
+        def kill():
+            try:
+                os.kill(int(pidfile.read_text().strip()), signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
+        self.addCleanup(kill)
+
+    def assert_gone(self, pid, tries=30):
+        for _ in range(tries):
+            try:
+                os.kill(int(pid), 0)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                return  # the pid was reused by another user's process: ours is gone
+            time.sleep(0.1)
+        self.fail(f"process {pid} outlived the run")
 
 
 class Sections(Retro):
@@ -361,11 +408,37 @@ class Limits(Retro):
         stub(self.stubs / "claude", f"echo up > '{started}'\nexec sleep 30\n")
         proc = subprocess.Popen(
             ["/bin/sh", str(SCRIPT)], env=self.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
-        started.read_text(encoding="utf-8")
+        self.addCleanup(self.kill_group, proc)
+        self.wait_fifo(started)
         proc.send_signal(signal.SIGTERM)
         self.assertEqual(proc.wait(timeout=10), 143)
         self.assertEqual(list(self.out.iterdir()), [])
+
+
+
+    def test_term_with_a_claude_that_ignores_term_still_exits(self):
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file))
+        started = self.sandbox / "started"
+        os.mkfifo(started)
+        pidfile = self.sandbox / "claude-pid"
+        self.kill_pidfile(pidfile)
+        real = shutil.which("sleep")
+        self.assertIsNotNone(real)
+        stub(self.stubs / "claude", (f"echo $$ > {shlex.quote(str(pidfile))}\ntrap '' TERM\n"
+                                     f"echo up > '{started}'\nwhile :; do {shlex.quote(real)} 1; done\n"))
+        proc = subprocess.Popen(
+            ["/bin/sh", str(SCRIPT)], env=self.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        self.addCleanup(self.kill_group, proc)
+        self.wait_fifo(started)
+        proc.send_signal(signal.SIGTERM)
+        self.assertEqual(proc.wait(timeout=20), 143)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assert_gone(pidfile.read_text().strip())
 
 
 class Arguments(Retro):
@@ -494,22 +567,13 @@ class Leftovers(Retro):
         def kill_recorded():
             for pid in (pids.read_text().split() if pids.exists() else []):
                 try:
+                    os.kill(int(pid), 0)
                     os.kill(int(pid), signal.SIGKILL)
                 except (ProcessLookupError, PermissionError):
                     pass
         self.addCleanup(kill_recorded)
         return pids, real
 
-    def assert_gone(self, pid, tries=30):
-        for _ in range(tries):
-            try:
-                os.kill(int(pid), 0)
-            except ProcessLookupError:
-                return
-            except PermissionError:
-                return  # the pid was reused by another user's process: ours is gone
-            time.sleep(0.1)
-        self.fail(f"process {pid} outlived the run")
 
     def test_a_hung_session_is_killed(self):
         # Its sleep ends by itself after 1 s, so the check that it is gone proves
@@ -545,13 +609,16 @@ class Leftovers(Retro):
     def test_a_claude_that_ignores_term_is_killed(self):
         real = shutil.which("sleep")
         self.assertIsNotNone(real)
-        self.setup_one(f"trap '' TERM\nwhile :; do {shlex.quote(real)} 1; done\n")
+        pidfile = self.sandbox / "claude-pid"
+        self.kill_pidfile(pidfile)
+        self.setup_one(f"echo $$ > {shlex.quote(str(pidfile))}\ntrap '' TERM\nwhile :; do {shlex.quote(real)} 1; done\n")
         started = time.monotonic()
         text = self.report(RETRO_SESSION_TIMEOUT="1")
         self.assertLess(time.monotonic() - started, 20)
         self.assertIn("Failed: timed out after 1 s", text)
 
-    def hung_run_alive_after(self, timeout_setting, seconds=4):
+
+    def hung_run_alive_after(self, timeout_setting, seconds=2):
         # A hung claude would be killed at 1200 s if the value were taken as is:
         # still running after `seconds` shows the fallback, not the bad value.
         self.setup_one("exec sleep 31\n")
@@ -579,14 +646,13 @@ class Leftovers(Retro):
     def test_a_forked_child_of_a_hung_session_is_reaped(self):
         child = self.sandbox / "child-pid"
         self.setup_one(f"sleep 33 &\necho $! > '{child}'\nwait\n")
-        started = time.time()
+        self.kill_pidfile(child)
+        started = time.monotonic()
         done = self.run_script(RETRO_SESSION_TIMEOUT="1")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertLess(time.time() - started, 15)
+        self.assertLess(time.monotonic() - started, 15)
         self.assertTrue(child.exists())
-        time.sleep(0.5)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(int(child.read_text()), 0)
+        self.assert_gone(child.read_text().strip())
 
     def test_the_notification_counts_failed_sessions(self):
         log = self.osascript()
@@ -637,7 +703,9 @@ class Leftovers(Retro):
 
     def test_each_skill_command_is_in_the_scripts_allowlist(self):
         script = SCRIPT.read_text()
-        tools = re.search(r"^tools='([^']*)'", script, re.M).group(1)
+        match = re.search(r"^tools='([^']*)'", script, re.M)
+        self.assertIsNotNone(match)
+        tools = match.group(1)
         firsts = set(re.findall(r"Bash\(([a-z]+)[: ]", tools))
         for block in self.skill_blocks():
             for line in block.splitlines():
@@ -653,8 +721,27 @@ class Leftovers(Retro):
         records += '{"type": "assistant", "message": {"con\n'  # a half-written line
         path = self.sandbox / "t.jsonl"
         path.write_text(records)
-        done = subprocess.run(["sh", "-c", "T=" + str(path) + "\n" + line], capture_output=True, text=True)
+        done = subprocess.run(["sh", "-c", line], env=dict(os.environ, T=str(path)), capture_output=True,
+                              text=True, encoding="utf-8", timeout=30)
         self.assertEqual(done.stdout.split("\n")[:3], ["3 Bash", "2 Read", "1 Grep"], done.stderr)
+
+    def test_the_other_skill_filters_skip_a_truncated_last_line(self):
+        block = next(b for b in self.skill_blocks() if "group_by" in b)
+        good = [
+            {"type": "user", "message": {"content": "hello"}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": "boom"}]}},
+            {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "retro"}}]}},
+        ]
+        path = self.sandbox / "t2.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in good) + '{"type": "user", "mess\n')
+        wanted = {"what the person typed": "hello", "tool calls that failed": "boom", "skills that ran": "retro"}
+        lines = [l for l in block.splitlines() if l.startswith("jq") and "group_by" not in l]
+        self.assertEqual(len(lines), 3, lines)
+        for line, want in zip(lines, wanted.values()):
+            done = subprocess.run(["sh", "-c", line], env=dict(os.environ, T=str(path)), capture_output=True,
+                                  text=True, encoding="utf-8", timeout=30)
+            self.assertEqual(done.returncode, 0, (line, done.stderr))
+            self.assertIn(want, done.stdout, line)
 
 
 if __name__ == "__main__":

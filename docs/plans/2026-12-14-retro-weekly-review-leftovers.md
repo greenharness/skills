@@ -53,7 +53,7 @@ with a test where one can fail:
    (kill and wait) and counts a timeout only when the marker exists and
    claude's exit is non-zero; the section reads `Failed: timed out after N s`.
    `stop_claude` also stops the watchdog on exit or a signal, so no watchdog
-   `sleep` outlives the run. A TERM to the job itself is not a timeout and is
+   `sleep` outlives the run, and stops claude with TERM, then KILL after 5 s. A TERM to the job itself is not a timeout and is
    not counted. Grandchildren of claude past its direct children are not
    reaped: accepted.
 3. **The notification has no failure count.** A session whose run failed
@@ -144,6 +144,13 @@ and `Failed: timed out after 1 s`. New: `test_a_claude_that_ignores_term_is_kill
 command (test red without it). The watchdog comment says "almost always".
 Red checks: old filter, no kill on expiry (hung-session and is_error tests).
 After round 4: 57 tests OK; `scripts/check.sh` exit 0, 273 tests OK.
+Round 5 (review findings): `kill -9` is guarded by `kill -0` (pid reuse);
+`stop_claude` is bounded like the watchdog and clears `claude_pid`; new test
+that a TERM-ignoring claude does not block exit on SIGTERM; test cleanups
+(recorded pids, process groups, FIFO open with a timeout, polled assert_gone,
+monotonic clock, 2 s sleeps); the skill's other three filters read with
+`jq -R` and `try fromjson catch empty`, skipped lines are not counted, and a
+test feeds each a truncated last line.
 Renamed `test_the_timeout_fallback_is_1200` to
 `test_the_timeout_fallback_is_not_1_5_seconds`, which is what it checks. Moved
 the sort/uniq comment in the script above the `tools=` line.
@@ -153,7 +160,7 @@ the sort/uniq comment in the script above the `tools=` line.
 - Round 1, opus: approve-with-changes. Fixed: trap set before the watchdog sleep; invalid-timeout test per value; fallback cleanup; forked-child exit and elapsed assertions; pid guard; placeholder names.
 - Round 1, backend, lang:python, unix (sonnet): approve-with-changes; findings as above, with the same fixes.
 - Delta: backend and unix approve; implementation-review and lang:python approve-with-changes on the placeholder name, fixed in the last commit.
-- Revised in round 4: the watchdog now escalates to KILL 5 s after its TERM (a claude that ignores TERM no longer blocks `wait` and the Monday job). The earlier reason, that the plan specifies TERM, was scope, not a constraint, and the plan's own aim is that a hung run never holds the job forever. Residual: a TERM to the job itself (`stop_claude`) still sends one TERM and waits without a limit; a claude that ignores it blocks the exit. Accepted as deferred, like the grandchildren past claude's direct children.
+- Revised in round 4: the watchdog now escalates to KILL 5 s after its TERM (a claude that ignores TERM no longer blocks `wait` and the Monday job). The earlier reason, that the plan specifies TERM, was scope, not a constraint, and the plan's own aim is that a hung run never holds the job forever. Round 5 closed the residual: `stop_claude` now does the same (pkill, TERM, 5 s poll, guarded KILL). The grandchildren past claude's direct children stay accepted.
 - Kept as deliberate: `pkill` is the plan's named mechanism; no stderr line on timeout, since the section reads `Failed: timed out after N s`.
 - Tokens and seconds: not recorded per seat.
 

@@ -22,18 +22,19 @@ Adapted from mattpocock/skills (see [NOTICE.md](NOTICE.md)).
   session id, so the person can correct you.
 
 A transcript is large (often 10–60 MB). Never read one whole. Read it with
-`jq` filters and `grep -n` windows. These filters give the signal:
+`jq` filters and `grep -n` windows. These filters give the signal; a line that
+is not valid JSON (a half-written last line) is skipped, not counted:
 
 ```sh
 T=<transcript.jsonl>
 # what the person typed (corrections live here)
-jq -r 'select(.type=="user" and (.message.content|type)=="string") | .message.content[0:400]' "$T"
+jq -R -r 'try fromjson catch empty | select(.type=="user" and (.message.content|type)=="string") | .message.content[0:400]' "$T"
 # tool calls that failed
-jq -c 'select(.type=="user") | .message.content[]? | select(.type=="tool_result" and .is_error==true) | .content|tostring|.[0:300]' "$T"
+jq -R -c 'try fromjson catch empty | select(.type=="user") | .message.content[]? | select(.type=="tool_result" and .is_error==true) | .content|tostring|.[0:300]' "$T"
 # tool calls by name, most used first
 jq -R -n -r '[inputs | (try fromjson catch empty) | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | .name] | group_by(.) | map({n: .[0], c: length}) | sort_by(-.c)[] | "\(.c) \(.n)"' "$T"
 # skills that ran
-jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Skill") | .input.skill' "$T"
+jq -R -r 'try fromjson catch empty | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Skill") | .input.skill' "$T"
 ```
 
 Also read:

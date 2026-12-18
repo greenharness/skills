@@ -220,9 +220,18 @@ stop_watchdog() {
 stop_claude() {
   stop_watchdog
   if [ -n "$claude_pid" ]; then
+    pkill -P "$claude_pid" 2>/dev/null
     kill "$claude_pid" 2>/dev/null
+    # A claude that ignores TERM is killed after 5 s, like the watchdog does.
+    n=0
+    while [ "$n" -lt 5 ] && kill -0 "$claude_pid" 2>/dev/null; do
+      sleep 1
+      n=$((n + 1))
+    done
+    kill -0 "$claude_pid" 2>/dev/null && kill -9 "$claude_pid" 2>/dev/null
     # Reaped before the work directory goes, so nothing writes into it after.
     wait "$claude_pid" 2>/dev/null
+    claude_pid=''
   fi
   return 0
 }
@@ -348,7 +357,7 @@ Sessions: $transcript" \
           sleep 1
           n=$((n + 1))
         done
-        kill -9 "$claude_pid" 2>/dev/null
+        kill -0 "$claude_pid" 2>/dev/null && kill -9 "$claude_pid" 2>/dev/null
       fi
     ) 3>&- >/dev/null 2>&1 &
     watchdog_pid=$!
