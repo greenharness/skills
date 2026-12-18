@@ -95,7 +95,7 @@ Tests added (each fails before the change):
   notification carries `1 session(s) failed`; with none it carries no
   `failed`; two sessions, one exit 0 with `is_error` and one timed out,
   give `2 session(s) failed`;
-- a non-numeric or zero `RETRO_SESSION_TIMEOUT` is rejected or falls back to 1200;
+- a non-numeric or zero `RETRO_SESSION_TIMEOUT` is not taken as given: a hung run is still alive after 4 s (the tests show that lower bound, not the 1200 itself);
 - `--help` and README name `RETRO_MAX_BYTES` and `RETRO_SESSION_TIMEOUT`;
 - no fenced block in the retro skill matches `\b(sort|uniq)\b`, and each command's first word is in the script's own `tools=` list; the new jq count
   filter is run by hand on a fixture and its output recorded under Actual.

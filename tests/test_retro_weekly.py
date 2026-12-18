@@ -480,7 +480,9 @@ class Leftovers(Retro):
         self.assertIn("Bash(jq:*)", allowed)
         self.assertNotRegex(allowed, r"\b(sort|uniq)\b")
 
-    def test_a_hung_session_is_killed_and_its_sleep_reaped(self):
+    def test_a_hung_session_is_killed(self):
+        # Its sleep ends by itself after 1 s, so the check that it is gone proves
+        # little; the fast-exit test below is the one that proves the reaping.
         pids = self.sandbox / "sleep-pids"
         real = shutil.which("sleep")
         stub(self.stubs / "sleep", f'echo $$ >> \'{pids}\'\nexec {real} "$@"\n')
@@ -499,7 +501,11 @@ class Leftovers(Retro):
         pids = self.sandbox / "sleep-pids"
         real = shutil.which("sleep")
         stub(self.stubs / "sleep", f'echo $$ >> \'{pids}\'\nexec {real} "$@"\n')
-        self.setup_one(js({"is_error": False, "result": "candidates: 0"}))
+        # claude exits only once the watchdog's sleep has recorded its pid, so a
+        # missing pid file means a missing watchdog, not a race with the stub.
+        # It waits with the real sleep: the stubbed one would record claude's pid.
+        self.setup_one(f'i=0\nwhile [ ! -s \'{pids}\' ] && [ "$i" -lt 50 ]; do {real} 0.1; i=$((i+1)); done\n'
+                       + js({"is_error": False, "result": "candidates: 0"}))
         started = time.time()
         self.report(RETRO_SESSION_TIMEOUT="60")
         self.assertLess(time.time() - started, 10)
