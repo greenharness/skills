@@ -43,7 +43,7 @@ released as `retro-weekly-<version>-<target>.tar.gz` beside the skills tarball. 
 writes a Monday 08:57 launchd job (macOS only; elsewhere it writes nothing and exits 0, so `grh install` of the part still passes) with the paths it was run from, so run it again
 after the binary moves or `CLAUDE_CONFIG_DIR` changes (`status` says `partial` when the program
 is gone). It reads other tools only through their published queries, and a missing tool gives
-its section a one-line gap. `RETRO_NO_LAUNCHCTL` and `RETRO_OS` are test hooks.
+its section a one-line gap. `RETRO_MAX_BYTES` (default 104857600, 100 MB) skips a larger transcript, and `RETRO_SESSION_TIMEOUT` (default 1200 seconds) kills a session that runs longer and reports it as failed. `RETRO_NO_LAUNCHCTL` and `RETRO_OS` are test hooks.
 
 ## Licence
 
