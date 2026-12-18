@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 branch: prog/follow-ups/t01-verify-skill-pilot-measure
 repos: [skills]
 ticket: skills:follow-ups/t01-verify-skill-pilot-measure

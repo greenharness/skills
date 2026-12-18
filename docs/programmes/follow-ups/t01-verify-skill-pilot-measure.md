@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills", "sre-agent", "duro-app"]
 due = "2026-12-19"
@@ -39,3 +39,21 @@ A table per pilot (run, F2 verdict, repairs, blockers, wall min, stale
 steps), the run count, and one decision with the rule it met, written
 into the plan's Outcome in one docs PR. Widening follows the plan's order (application-landscape,
 social-planner, website-builder, customer-vision).
+
+## Resolution
+
+gist: widen the verify skill (no `--check`, no drop): 9 of 10 duro-app runs passed F2, 0 stale steps; sre-agent had only 1 run.
+
+2026-12-19, plan [2026-12-19-verify-skill-pilot-measure](../../plans/2026-12-19-verify-skill-pilot-measure.md).
+The tables, run counts and the rule-by-rule reasoning are in the Outcome of
+[2026-11-19-create-verify-skill](../../plans/2026-11-19-create-verify-skill.md).
+
+- **sre-agent:** 1 run (t41), F2 failed on host load, 0 repairs, 3.5 min.
+- **duro-app:** 11 runs with the skill, 10 measurable, 9 pass, 1 fail
+  (host load); median pass about 4.4 min.
+- **Stale steps:** 0 in all counted runs, so `--check` is not built.
+- **Widen** is a judgement, not a rule result: the baselines measured work of
+  another shape, so the wall-time test does not apply to duro-app. The
+  Outcome says so.
+- Not filed: the widening itself (application-landscape first) and a Launch
+  under host load fix are follow-ups for the drive's fold.

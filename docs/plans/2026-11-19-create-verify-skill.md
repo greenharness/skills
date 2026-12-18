@@ -163,7 +163,7 @@ pilots, a measurement before widening.
 - [x] Phase 3 — pilot in duro-app, 1 PR:
   `.claude/skills/verify-duro-app/SKILL.md`,
   `.claude/skills/verify-duro-app/features/README.md`
-- [ ] Phase 4 (this plan closes after Phase 3; this is a dated check,
+- [x] Phase 4 (this plan closes after Phase 3; this is a dated check,
   filed as `docs/programmes/follow-ups/t01-verify-skill-pilot-measure.md`,
   due 2026-12-19) —
   measure after 5 F2 runs per pilot or on 2026-12-19, whichever comes
@@ -388,8 +388,87 @@ from about 2026-10-15).
 
 ## Outcome
 
-Pending t01 (`docs/programmes/follow-ups/t01-verify-skill-pilot-measure.md`,
-due 2026-12-19): widen, build `--check`, or drop.
+Phase 4 measured 2026-12-19 (t01,
+`docs/programmes/follow-ups/t01-verify-skill-pilot-measure.md`), from the
+session transcripts of every worktree-task F2 after the pilot PRs (sre-agent
+#95, duro-app #168; acceptance runs excluded). Wall minutes run from the
+first `verify.py launch` to the first verdict. A figure marked n/d could not
+be read from the transcript.
+
+### sre-agent: 1 run (the 5-run target was not reached; measured on the date)
+
+| Run | F2 verdict | Repairs | Blockers | Wall min | Stale steps |
+|---|---|---|---|---|---|
+| t41 pr-only-promotion-lane (12-13) | fail: `admin` journey timed out at 60 s, a re-run failed again | 0 | host load average 480-720; a bare import took 63 s | 3.5 (17 with cleanup) | 0 |
+
+The other four sessions that mention `verify.py` only read or grepped it.
+sre-agent's own F2 work since 11-19 is mostly ticket fixes that ran pytest
+and never started the service.
+
+### duro-app: 11 runs with the skill (the target was reached)
+
+| Run | F2 verdict | Repairs | Blockers | Wall min | Stale steps |
+|---|---|---|---|---|---|
+| t22 devices renew (12-04) | pass | 0 | push preview gate | 1.6 | 0 |
+| t21 timestamptz Date (12-04) | pass | 1 (before/after seeded in different minutes) | none | 7.4 | 0 |
+| t24 re-arm revocation (12-04) | pass | 1 (relaunch after a seed edit) | preview gate | 7.0 | 0 |
+| t23 revokeUser actor (12-05) | pass | 1 (cold base server timed out) | none | 4.8 | 0 |
+| t14 action row overflow (12-06) | pass | 1 likely (cause not read) | preview gate | n/d (1.5 to the repro) | 0 |
+| t32 sort header button (12-07) | pass | 0 | none | 3.9 | 0 |
+| t31 batch revoke (12-07) | n/d (no `verify.py` run found) | n/d | preview gate | n/d | n/d |
+| t38 app tabs overflow (12-07) | pass | 1 (`already running`, reused the server) | held, not pushed | 2.2 | 0 |
+| t43 revoke dialog focus (12-07) | pass | 0 | preview gate | 4.7 | 0 |
+| t42 app toasts (12-07) | pass | 0 | preview gate | 4.4 | 0 |
+| t45 sort headers keyboard (12-13) | **fail**: Launch stalled twice, no check ran | 1 retry | host load 690-840 on 6 cores | gave up at 11.2 | 0 |
+
+- Counted: 10 measurable runs, 9 pass, 1 fail; median wall of the 9 passes
+  is about 4.4 min (range 1.6 to 7.4); repairs 0 in 4 of 10 and 1 in 6.
+- Four more duro-app sessions ran the launcher without the Skill call; they
+  are not counted (they passed or are n/d).
+- Blockers that were the skill's own: Launch's fixed deadline on a loaded
+  host (fixed in #173), the missing origin suffix (#181), a dev-server
+  re-bundle line (#179). The recurring blocker outside the skill was the
+  push-preview gate, which held most UI runs before push.
+
+### Stale steps
+
+None of the 15 counted runs failed on a step whose `generated-from` file
+had moved. Every fix to `.claude/skills/verify-duro-app` after the pilot was
+a tool defect found by use, or a hash refresh (11-22, 12-06); no fix to
+`verify-sre-agent` landed after 11-19. Today 4 of duro-app's 16 recorded
+hashes (`package.json`, `client.server.ts`, `catalog.tsx`,
+`translation.json`) no longer match, and no run has tripped on that yet.
+
+### Decision: widen, with no `--check` yet
+
+By the Verification rule:
+
+- `--check`: not built. It needs 2 or more runs that hit a stale
+  `generated-from` step; there were 0.
+- drop: not met. It needs neither repairs nor wall time to improve. Both
+  baselines measured work of another shape (sre-agent never started the
+  service; duro-app never started the app, its 2 baseline plans took 0.3 and
+  4.6 min), so the rule's comparison is not like for like. What changed is
+  that F2 now starts and drives the app: 9 of 10 duro-app runs passed it,
+  against 0 of 2 before, in about 4 minutes. sre-agent's one run took 3.5
+  min against a 10-minute median, with 0 repairs against 1, but it failed.
+- widen: the rule's own test (wall time 30% or more lower, or repairs at
+  most half the baseline, with 0 stale steps) is met only for sre-agent, on
+  one failed run, and not met for duro-app, whose wall time is higher than
+  its baseline because the baseline never ran the app. Widening is therefore
+  a judgement, not a rule result, and is chosen because the F2 work is new
+  coverage rather than slower coverage, and no stale step showed up.
+
+Both failed runs (t41, t45) were host overload (load average 480 to 840),
+not skill defects; both are counted as failed runs. The sre-agent evidence
+is a single run: widening does not depend on it, and sre-agent's pilot stays
+as is until it has runs.
+
+Widening follows the plan's order: application-landscape (folding
+`author-e2e`), social-planner, website-builder, customer-vision. Open
+questions this measure leaves: Launch under host load (both failures), and
+whether a hash check (`--check`) is wanted once a `generated-from` step
+fails in a run (4 duro-app hashes are already stale).
 
 <!-- panel: repos=greenharness-skills,grh,sre-agent,duro-app adds=contract reviewers=backend,lang:python,architect,po,tui,unix body-sha=28c917710b1b -->
 
