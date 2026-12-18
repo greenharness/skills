@@ -90,7 +90,7 @@ Tests added (each fails before the change):
 - a `claude` stub that sleeps 30 s with `RETRO_SESSION_TIMEOUT=1`: the run
   exits 0 in under 15 s, the section reads `Failed: timed out after 1 s`,
   and the watchdog's `sleep` (a `sleep` stub on the test PATH records its pid) is recorded (its death is asserted by the fast-exit test below, since a `sleep 1` ends itself); the claude stub uses `exec sleep 31` so its own sleep is not confused with it;
-- a `claude` stub that exits at once with `RETRO_SESSION_TIMEOUT=60`: the run ends in under 10 s and every recorded `sleep` pid is dead;
+- a `claude` stub that exits once the watchdog's `sleep` pid is recorded (polled up to 50 × 0.1 s with the real `sleep`), with `RETRO_SESSION_TIMEOUT=60`: the run ends in under 10 s and every recorded `sleep` pid is dead;
 - an `osascript` stub records its arguments: with one failed session the
   notification carries `1 session(s) failed`; with none it carries no
   `failed`; two sessions, one exit 0 with `is_error` and one timed out,
@@ -125,7 +125,7 @@ for it.
 
 Round 3 (this follow-up of the review): added
 `test_a_fast_claude_exit_reaps_the_watchdogs_long_sleep` (timeout 60, claude
-stub exits at once, pid-recording `sleep` stub; run under 10 s, every
+stub exits once the watchdog's sleep pid is recorded, pid-recording `sleep` stub; run under 10 s, every
 recorded sleep pid dead within 3 s). It went red when `stop_watchdog`'s
 kill and wait were replaced by `:` ("sleep N outlived the run") and green
 after the restore. The earlier hung-session test's sleep assertion cannot
