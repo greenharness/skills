@@ -152,7 +152,7 @@ monotonic clock, 2 s sleeps); the skill's other three filters read with
 `jq -R` and `try fromjson catch empty`, skipped lines are not counted, and a
 test feeds each a truncated last line.
 Round 5 result: `python3 -m unittest tests.test_retro_weekly` OK (59 tests); `scripts/check.sh` exit 0.
-Round 6 (last lows): the watchdog clears `sleeper` after its wait (pid reuse); `RETRO_MAX_BYTES` falls back to the default when not a number; the header and `--help` say exit 0 means the report was written even when sessions failed; the ignore-TERM test checks the pid is gone. Result: `python3 -m unittest tests.test_retro_weekly` OK, `scripts/check.sh` exit 0.
+Round 6 (last lows): the watchdog clears `sleeper` after its wait (pid reuse); `RETRO_MAX_BYTES` falls back to the default when not a number; the header says exit 0 means the report was written even when sessions failed; the ignore-TERM test checks the pid is gone. Result: `python3 -m unittest tests.test_retro_weekly` OK (59 tests), `scripts/check.sh` exit 0; the `RETRO_MAX_BYTES` fallback has no test of its own.
 Renamed `test_the_timeout_fallback_is_1200` to
 `test_the_timeout_fallback_is_not_1_5_seconds`, which is what it checks. Moved
 the sort/uniq comment in the script above the `tools=` line.
