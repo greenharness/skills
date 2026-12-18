@@ -7,6 +7,7 @@ relais or claude never answers. `claude -p` and launchd are stubbed, not run.
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -457,7 +458,9 @@ class Job(Retro):
         self.assertEqual(json.loads(done.stdout), {"state": "present", "scheduled": False})
 
     def test_an_unknown_subcommand_is_usage(self):
-        self.assertEqual(self.run_script("nope").returncode, 2)
+        done = self.run_script("nope")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("unknown command 'nope'", done.stderr)
 
 
 class Leftovers(Retro):
@@ -480,46 +483,73 @@ class Leftovers(Retro):
         self.assertIn("Bash(jq:*)", allowed)
         self.assertNotRegex(allowed, r"\b(sort|uniq)\b")
 
+    def record_sleeps(self):
+        # A `sleep` stub on PATH that records its pid, and a cleanup that kills
+        # whatever it recorded, so a failing test leaves no process behind.
+        pids = self.sandbox / "sleep-pids"
+        real = shutil.which("sleep")
+        self.assertIsNotNone(real)
+        stub(self.stubs / "sleep", f'echo $$ >> {shlex.quote(str(pids))}\nexec {shlex.quote(real)} "$@"\n')
+
+        def kill_recorded():
+            for pid in (pids.read_text().split() if pids.exists() else []):
+                try:
+                    os.kill(int(pid), signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+        self.addCleanup(kill_recorded)
+        return pids, real
+
+    def assert_gone(self, pid, tries=30):
+        for _ in range(tries):
+            try:
+                os.kill(int(pid), 0)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                return  # the pid was reused by another user's process: ours is gone
+            time.sleep(0.1)
+        self.fail(f"process {pid} outlived the run")
+
     def test_a_hung_session_is_killed(self):
         # Its sleep ends by itself after 1 s, so the check that it is gone proves
         # little; the fast-exit test below is the one that proves the reaping.
-        pids = self.sandbox / "sleep-pids"
-        real = shutil.which("sleep")
-        stub(self.stubs / "sleep", f'echo $$ >> \'{pids}\'\nexec {real} "$@"\n')
-        self.setup_one("exec sleep 31\n")
-        started = time.time()
+        pids, real = self.record_sleeps()
+        # The real sleep, so claude's own pid is not recorded as the watchdog's.
+        self.setup_one(f"exec {shlex.quote(real)} 31\n")
+        started = time.monotonic()
         text = self.report(RETRO_SESSION_TIMEOUT="1")
-        self.assertLess(time.time() - started, 15)
+        self.assertLess(time.monotonic() - started, 15)
         self.assertIn("Failed: timed out after 1 s", text)
-        found = pids.read_text().split()
+        found = pids.read_text().split() if pids.exists() else []
         self.assertTrue(found, "the watchdog's sleep was never recorded")
         for pid in found:
-            with self.assertRaises(ProcessLookupError):
-                os.kill(int(pid), 0)
+            self.assert_gone(pid)
 
     def test_a_fast_claude_exit_reaps_the_watchdogs_long_sleep(self):
-        pids = self.sandbox / "sleep-pids"
-        real = shutil.which("sleep")
-        stub(self.stubs / "sleep", f'echo $$ >> \'{pids}\'\nexec {real} "$@"\n')
+        pids, real = self.record_sleeps()
         # claude exits only once the watchdog's sleep has recorded its pid, so a
         # missing pid file means a missing watchdog, not a race with the stub.
         # It waits with the real sleep: the stubbed one would record claude's pid.
-        self.setup_one(f'i=0\nwhile [ ! -s \'{pids}\' ] && [ "$i" -lt 50 ]; do {real} 0.1; i=$((i+1)); done\n'
+        q = shlex.quote(str(pids))
+        self.setup_one(f'i=0\nwhile [ ! -s {q} ] && [ "$i" -lt 50 ]; do {shlex.quote(real)} 0.1; i=$((i+1)); done\n'
                        + js({"is_error": False, "result": "candidates: 0"}))
-        started = time.time()
+        started = time.monotonic()
         self.report(RETRO_SESSION_TIMEOUT="60")
-        self.assertLess(time.time() - started, 10)
-        found = pids.read_text().split()
+        self.assertLess(time.monotonic() - started, 10)
+        found = pids.read_text().split() if pids.exists() else []
         self.assertTrue(found, "the watchdog's sleep was never recorded")
         for pid in found:
-            for _ in range(30):
-                try:
-                    os.kill(int(pid), 0)
-                except ProcessLookupError:
-                    break
-                time.sleep(0.1)
-            else:
-                self.fail(f"sleep {pid} outlived the run")
+            self.assert_gone(pid)
+
+    def test_a_claude_that_ignores_term_is_killed(self):
+        real = shutil.which("sleep")
+        self.assertIsNotNone(real)
+        self.setup_one(f"trap '' TERM\nwhile :; do {shlex.quote(real)} 1; done\n")
+        started = time.monotonic()
+        text = self.report(RETRO_SESSION_TIMEOUT="1")
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertIn("Failed: timed out after 1 s", text)
 
     def hung_run_alive_after(self, timeout_setting, seconds=4):
         # A hung claude would be killed at 1200 s if the value were taken as is:
@@ -577,11 +607,15 @@ class Leftovers(Retro):
                  "transcript": str(self.transcript(name=f"sess{n}000"))} for n in range(2)]
         self.tools(flagged=self.flagged_doc(None) | {"sessions": rows})
         state = self.sandbox / "n"
+        real = shutil.which("sleep")
+        self.assertIsNotNone(real)
         stub(self.stubs / "claude", (
-            f'if [ -e \'{state}\' ]; then exec sleep 31; fi\n: > \'{state}\'\n'
+            f'if [ -e {shlex.quote(str(state))} ]; then exec {shlex.quote(real)} 31; fi\n: > {shlex.quote(str(state))}\n'
             + js({"is_error": True, "subtype": "error_max_turns", "result": "x"})))
-        done = self.run_script(RETRO_SESSION_TIMEOUT="1")
-        self.assertEqual(done.returncode, 0, done.stderr)
+        started = time.monotonic()
+        text = self.report(RETRO_SESSION_TIMEOUT="1")
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertIn("Failed: timed out after 1 s", text)
         self.assertIn("2 session(s) failed", log.read_text())
 
     def test_help_and_readme_name_the_two_variables(self):
@@ -616,6 +650,7 @@ class Leftovers(Retro):
         line = next(l for l in block.splitlines() if "group_by" in l)
         records = "".join(json.dumps({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": n}]}}) + "\n" for n in ("Read", "Bash", "Bash", "Bash", "Read", "Grep"))
+        records += '{"type": "assistant", "message": {"con\n'  # a half-written line
         path = self.sandbox / "t.jsonl"
         path.write_text(records)
         done = subprocess.run(["sh", "-c", "T=" + str(path) + "\n" + line], capture_output=True, text=True)

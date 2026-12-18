@@ -193,6 +193,7 @@ USAGE
     exit 0
     ;;
   *)
+    echo "retro-weekly: unknown command '$1'" >&2
     echo "usage: retro-weekly [run|install|uninstall|status]" >&2
     exit 2
     ;;
@@ -330,7 +331,8 @@ Sessions: $transcript" \
     # and claude. Grandchildren past the direct children are not reaped.
     marker="$work/timeout.$reviewed"
     (
-      # The trap is set before the sleep starts, so a TERM never misses it.
+      # The trap is set before the sleep starts, so a TERM almost always finds
+      # it; one landing between `sleep &` and `sleeper=$!` can leave a sleep behind.
       sleeper=''
       trap '[ -n "$sleeper" ] && kill "$sleeper" 2>/dev/null; exit 0' TERM
       sleep "$session_timeout" 3>&- >/dev/null 2>&1 &
@@ -340,6 +342,13 @@ Sessions: $transcript" \
         : >"$marker"
         pkill -P "$claude_pid" 2>/dev/null
         kill "$claude_pid" 2>/dev/null
+        # A claude that ignores TERM is killed after 5 s; the parent reaps it.
+        n=0
+        while [ "$n" -lt 5 ] && kill -0 "$claude_pid" 2>/dev/null; do
+          sleep 1
+          n=$((n + 1))
+        done
+        kill -9 "$claude_pid" 2>/dev/null
       fi
     ) 3>&- >/dev/null 2>&1 &
     watchdog_pid=$!

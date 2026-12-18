@@ -132,6 +132,18 @@ after the restore. The earlier hung-session test's sleep assertion cannot
 fail on its own (`sleep 1` ends itself), so this is the test that covers it.
 After round 3: `python3 -m unittest tests.test_retro_weekly` 56 tests OK;
 `scripts/check.sh` exit 0, 266 tests OK.
+
+Round 4 (review of the tree, backend, python, unix): the skill's count filter
+now reads with `jq -R` and `try fromjson catch empty`, so a half-written line
+drops out (the fixture has one; the test fails on the old filter). Hung-session
+test uses the real `sleep` in claude's stub; one `record_sleeps()` helper
+kills recorded pids on cleanup; one `assert_gone()` helper; `time.monotonic()`;
+`shlex.quote` for stub paths; the is_error/timeout test now asserts under 15 s
+and `Failed: timed out after 1 s`. New: `test_a_claude_that_ignores_term_is_killed`
+(red without the KILL: the run hangs), and the unknown-command error names the
+command (test red without it). The watchdog comment says "almost always".
+Red checks: old filter, no kill on expiry (hung-session and is_error tests).
+After round 4: 57 tests OK; `scripts/check.sh` exit 0, 273 tests OK.
 Renamed `test_the_timeout_fallback_is_1200` to
 `test_the_timeout_fallback_is_not_1_5_seconds`, which is what it checks. Moved
 the sort/uniq comment in the script above the `tools=` line.
@@ -141,7 +153,8 @@ the sort/uniq comment in the script above the `tools=` line.
 - Round 1, opus: approve-with-changes. Fixed: trap set before the watchdog sleep; invalid-timeout test per value; fallback cleanup; forked-child exit and elapsed assertions; pid guard; placeholder names.
 - Round 1, backend, lang:python, unix (sonnet): approve-with-changes; findings as above, with the same fixes.
 - Delta: backend and unix approve; implementation-review and lang:python approve-with-changes on the placeholder name, fixed in the last commit.
-- Kept as deliberate: no SIGKILL after TERM, since the plan specifies TERM; `pkill` is the plan's named mechanism; no stderr line on timeout, since the section reads `Failed: timed out after N s`.
+- Revised in round 4: the watchdog now escalates to KILL 5 s after its TERM (a claude that ignores TERM no longer blocks `wait` and the Monday job). The earlier reason, that the plan specifies TERM, was scope, not a constraint, and the plan's own aim is that a hung run never holds the job forever. Residual: a TERM to the job itself (`stop_claude`) still sends one TERM and waits without a limit; a claude that ignores it blocks the exit. Accepted as deferred, like the grandchildren past claude's direct children.
+- Kept as deliberate: `pkill` is the plan's named mechanism; no stderr line on timeout, since the section reads `Failed: timed out after N s`.
 - Tokens and seconds: not recorded per seat.
 
 ## Full reviews (reference)

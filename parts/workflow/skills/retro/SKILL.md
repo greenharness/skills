@@ -31,7 +31,7 @@ jq -r 'select(.type=="user" and (.message.content|type)=="string") | .message.co
 # tool calls that failed
 jq -c 'select(.type=="user") | .message.content[]? | select(.type=="tool_result" and .is_error==true) | .content|tostring|.[0:300]' "$T"
 # tool calls by name, most used first
-jq -n -r '[inputs | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | .name] | group_by(.) | map({n: .[0], c: length}) | sort_by(-.c)[] | "\(.c) \(.n)"' "$T"
+jq -R -n -r '[inputs | (try fromjson catch empty) | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | .name] | group_by(.) | map({n: .[0], c: length}) | sort_by(-.c)[] | "\(.c) \(.n)"' "$T"
 # skills that ran
 jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Skill") | .input.skill' "$T"
 ```
