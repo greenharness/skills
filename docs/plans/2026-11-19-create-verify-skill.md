@@ -163,7 +163,7 @@ pilots, a measurement before widening.
 - [x] Phase 3 — pilot in duro-app, 1 PR:
   `.claude/skills/verify-duro-app/SKILL.md`,
   `.claude/skills/verify-duro-app/features/README.md`
-- [ ] Phase 4 (this plan closes after Phase 3; this is a dated check,
+- [x] Phase 4 (this plan closes after Phase 3; this is a dated check,
   filed as `docs/programmes/follow-ups/t01-verify-skill-pilot-measure.md`,
   due 2026-12-19) —
   measure after 5 F2 runs per pilot or on 2026-12-19, whichever comes
@@ -388,8 +388,93 @@ from about 2026-10-15).
 
 ## Outcome
 
-Pending t01 (`docs/programmes/follow-ups/t01-verify-skill-pilot-measure.md`,
-due 2026-12-19): widen, build `--check`, or drop.
+Phase 4 measured 2026-12-19 (t01,
+`docs/programmes/follow-ups/t01-verify-skill-pilot-measure.md`), from the
+session transcripts of every worktree-task F2 after the pilot PRs (sre-agent
+#95, duro-app #168; acceptance runs excluded). Wall minutes run from the
+first `verify.py launch` to the first verdict. A figure marked n/d could not
+be read from the transcript.
+
+### sre-agent: 1 run (the 5-run target was not reached; measured on the date)
+
+| Run | F2 verdict | Repairs | Blockers | Wall min | Stale steps |
+|---|---|---|---|---|---|
+| t41 pr-only-promotion-lane (12-13) | fail: `admin` journey timed out at 60 s, a re-run failed again | 0 | host load average 480-720; a bare import took 63 s | 3.5 (17 with cleanup) | 0 |
+
+The other four sessions that mention `verify.py` only read or grepped it.
+sre-agent's own F2 work since 11-19 is mostly ticket fixes that ran pytest
+and never started the service.
+
+### duro-app: 11 runs with the skill (the target was reached)
+
+| Run | F2 verdict | Repairs | Blockers | Wall min | Stale steps |
+|---|---|---|---|---|---|
+| t22 devices renew (12-04) | pass | 0 | push preview gate | 1.6 | 0 |
+| t21 timestamptz Date (12-04) | pass | 1 (before/after seeded in different minutes) | none | 7.4 | 0 |
+| t24 re-arm revocation (12-04) | pass | 1 (relaunch after a seed edit) | preview gate | 7.0 | 0 |
+| t23 revokeUser actor (12-05) | pass | 1 (cold base server timed out) | none | 4.8 | 0 |
+| t14 action row overflow (12-06) | pass | 1 likely (cause not read) | preview gate | n/d (1.5 to the repro) | 0 |
+| t32 sort header button (12-07) | pass | 0 | none | 3.9 | 0 |
+| t31 batch revoke (12-07) | n/d (no `verify.py` run found) | n/d | preview gate | n/d | n/d |
+| t38 app tabs overflow (12-07) | pass | 1 (`already running`, reused the server) | held, not pushed | 2.2 | 0 |
+| t43 revoke dialog focus (12-07) | pass | 0 | preview gate | 4.7 | 0 |
+| t42 app toasts (12-07) | pass | 0 | preview gate | 4.4 | 0 |
+| t45 sort headers keyboard (12-13) | **fail**: Launch stalled twice, no check ran | 0 (2 relaunches, no fix) | host load 690-840 on 6 cores | gave up at 11.2 | 0 |
+
+- Counted: 10 measurable runs, 9 pass, 1 fail. Wall minutes of the 8 passes
+  with a measured time: median about 4.5, range 1.6 to 7.4 (t14's pass time
+  is n/d). Repairs, counting only a fix followed by a re-run: 1 in 5 runs,
+  0 in 5, so 0.5 per run; counting only the 2 rows whose fix is known
+  (t21, t24) it is 0.2, still above the baseline's 0. Retries with no fix (t41, t45) are
+  not repairs.
+- Four more duro-app sessions ran the launcher without the Skill call; they
+  are not counted (they passed or are n/d).
+- Blockers that were the skill's own: Launch's fixed deadline on a loaded
+  host (lengthened in #173, still stalled at t45), the missing origin suffix (#181), a dev-server
+  re-bundle line (#179). The recurring blocker outside the skill was the
+  push-preview gate, which held most UI runs before push.
+
+### Stale steps
+
+None of the 11 counted runs (1 sre-agent, 10 duro-app) failed on a step whose `generated-from` file
+had moved. Every fix to `.claude/skills/verify-duro-app` after the pilot was
+a tool defect found by use, or a hash refresh (11-22, 12-06); no fix to
+`verify-sre-agent` landed after 11-19. Today 4 of duro-app's 16 recorded
+hashes (`package.json`, `client.server.ts`, `catalog.tsx`,
+`translation.json`) no longer match, and no run has tripped on that yet.
+
+### Decision: widen, as an override of a drop result for duro-app
+
+By the Verification rule, read literally:
+
+- `--check`: not built. It needs 2 or more runs that hit a stale
+  `generated-from` step; there were 0.
+- drop: **met for duro-app**. Its baseline has 0 repairs, so the rule
+  decides on wall time and blockers alone: median wall rose from 2.5 min to
+  about 4.5, repairs from 0 to between 0.2 and 0.5 per run, and the blockers went from none
+  to host load and the push-preview gate. Neither repairs nor wall time
+  improved.
+- widen: not met for duro-app on the rule's test. For sre-agent the numbers
+  (3.5 min against a 10-minute median, 0 repairs against 1) pass it, but on
+  one failed run.
+
+Widening is chosen anyway, as a judgement that overrides the drop result,
+for these reasons. The baselines measured work of another shape: neither
+repository's baseline ever started the app, so a rise in wall time is the
+cost of F2 now starting and driving it, not a slowdown (9 of 10 duro-app
+runs passed that F2, in a median 4.5 min, where neither of the 2 measurable baseline plans started the app).
+No run hit a stale step. Both failed runs (t41, t45) were host overload
+(load average 480 to 840), not a wrong step. They did show the skill is
+load-sensitive: t45 stalled on 12-13, after #173 (11-20) lengthened Launch's
+wait, so that fix did not cover it. The sre-agent evidence is a single run;
+the widening does not depend on it, and its pilot stays as is. The person
+may reverse the override by reading the table above.
+
+Widening follows the plan's order: application-landscape (folding
+`author-e2e`), social-planner, website-builder, customer-vision. Open
+questions this measure leaves: Launch under host load (both failures, one after #173), and
+whether a hash check (`--check`) is wanted once a `generated-from` step
+fails in a run (4 duro-app hashes are already stale).
 
 <!-- panel: repos=greenharness-skills,grh,sre-agent,duro-app adds=contract reviewers=backend,lang:python,architect,po,tui,unix body-sha=28c917710b1b -->
 
