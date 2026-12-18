@@ -26,3 +26,6 @@ Outcome. Docs only: one PR, no code or config change.
 
 `relais programme check docs/programmes/follow-ups` exits 0; the repo's
 `scripts/check.sh` passes.
+
+Observed: `relais programme check docs/programmes/follow-ups` exit 0;
+`scripts/check.sh` OK (275 tests).

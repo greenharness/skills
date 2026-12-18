@@ -42,7 +42,7 @@ social-planner, website-builder, customer-vision).
 
 ## Resolution
 
-gist: widen the verify skill (no `--check`, no drop): 9 of 10 duro-app runs passed F2, 0 stale steps; sre-agent had only 1 run.
+gist: widen the verify skill, overriding the rule's drop result for duro-app (no `--check`): 9 of 10 duro-app runs passed F2, 0 stale steps; sre-agent had 1 run.
 
 2026-12-19, plan [2026-12-19-verify-skill-pilot-measure](../../plans/2026-12-19-verify-skill-pilot-measure.md).
 The tables, run counts and the rule-by-rule reasoning are in the Outcome of
@@ -50,10 +50,11 @@ The tables, run counts and the rule-by-rule reasoning are in the Outcome of
 
 - **sre-agent:** 1 run (t41), F2 failed on host load, 0 repairs, 3.5 min.
 - **duro-app:** 11 runs with the skill, 10 measurable, 9 pass, 1 fail
-  (host load); median pass about 4.4 min.
-- **Stale steps:** 0 in all counted runs, so `--check` is not built.
-- **Widen** is a judgement, not a rule result: the baselines measured work of
-  another shape, so the wall-time test does not apply to duro-app. The
-  Outcome says so.
+  (host load); median pass about 4.5 min, 0.5 repairs per run.
+- **Stale steps:** 0 in the 11 counted runs, so `--check` is not built.
+- **Rule result:** drop is met for duro-app (wall 2.5 to 4.5 min, repairs 0
+  to 0.5, blockers up). **Widen is an override of it**, stated as such in
+  the Outcome: the baselines never ran the app, so the rise is the cost of
+  coverage the baseline lacked. The person can reverse it.
 - Not filed: the widening itself (application-landscape first) and a Launch
   under host load fix are follow-ups for the drive's fold.

@@ -419,10 +419,13 @@ and never started the service.
 | t38 app tabs overflow (12-07) | pass | 1 (`already running`, reused the server) | held, not pushed | 2.2 | 0 |
 | t43 revoke dialog focus (12-07) | pass | 0 | preview gate | 4.7 | 0 |
 | t42 app toasts (12-07) | pass | 0 | preview gate | 4.4 | 0 |
-| t45 sort headers keyboard (12-13) | **fail**: Launch stalled twice, no check ran | 1 retry | host load 690-840 on 6 cores | gave up at 11.2 | 0 |
+| t45 sort headers keyboard (12-13) | **fail**: Launch stalled twice, no check ran | 0 (2 relaunches, no fix) | host load 690-840 on 6 cores | gave up at 11.2 | 0 |
 
-- Counted: 10 measurable runs, 9 pass, 1 fail; median wall of the 9 passes
-  is about 4.4 min (range 1.6 to 7.4); repairs 0 in 4 of 10 and 1 in 6.
+- Counted: 10 measurable runs, 9 pass, 1 fail. Wall minutes of the 8 passes
+  with a measured time: median about 4.5, range 1.6 to 7.4 (t14's pass time
+  is n/d). Repairs, counting only a fix followed by a re-run: 1 in 5 runs,
+  0 in 5, so 0.5 per run (median 0.5). Retries with no fix (t41, t45) are
+  not repairs.
 - Four more duro-app sessions ran the launcher without the Skill call; they
   are not counted (they passed or are n/d).
 - Blockers that were the skill's own: Launch's fixed deadline on a loaded
@@ -432,41 +435,43 @@ and never started the service.
 
 ### Stale steps
 
-None of the 15 counted runs failed on a step whose `generated-from` file
+None of the 11 counted runs (1 sre-agent, 10 duro-app) failed on a step whose `generated-from` file
 had moved. Every fix to `.claude/skills/verify-duro-app` after the pilot was
 a tool defect found by use, or a hash refresh (11-22, 12-06); no fix to
 `verify-sre-agent` landed after 11-19. Today 4 of duro-app's 16 recorded
 hashes (`package.json`, `client.server.ts`, `catalog.tsx`,
 `translation.json`) no longer match, and no run has tripped on that yet.
 
-### Decision: widen, with no `--check` yet
+### Decision: widen, as an override of a drop result for duro-app
 
-By the Verification rule:
+By the Verification rule, read literally:
 
 - `--check`: not built. It needs 2 or more runs that hit a stale
   `generated-from` step; there were 0.
-- drop: not met. It needs neither repairs nor wall time to improve. Both
-  baselines measured work of another shape (sre-agent never started the
-  service; duro-app never started the app, its 2 baseline plans took 0.3 and
-  4.6 min), so the rule's comparison is not like for like. What changed is
-  that F2 now starts and drives the app: 9 of 10 duro-app runs passed it,
-  against 0 of 2 before, in about 4 minutes. sre-agent's one run took 3.5
-  min against a 10-minute median, with 0 repairs against 1, but it failed.
-- widen: the rule's own test (wall time 30% or more lower, or repairs at
-  most half the baseline, with 0 stale steps) is met only for sre-agent, on
-  one failed run, and not met for duro-app, whose wall time is higher than
-  its baseline because the baseline never ran the app. Widening is therefore
-  a judgement, not a rule result, and is chosen because the F2 work is new
-  coverage rather than slower coverage, and no stale step showed up.
+- drop: **met for duro-app**. Its baseline has 0 repairs, so the rule
+  decides on wall time and blockers alone: median wall rose from 2.5 min to
+  about 4.5, repairs from 0 to 0.5 per run, and the blockers went from none
+  to host load and the push-preview gate. Neither repairs nor wall time
+  improved.
+- widen: not met for duro-app on the rule's test. For sre-agent the numbers
+  (3.5 min against a 10-minute median, 0 repairs against 1) pass it, but on
+  one failed run.
 
-Both failed runs (t41, t45) were host overload (load average 480 to 840),
-not skill defects; both are counted as failed runs. The sre-agent evidence
-is a single run: widening does not depend on it, and sre-agent's pilot stays
-as is until it has runs.
+Widening is chosen anyway, as a judgement that overrides the drop result,
+for these reasons. The baselines measured work of another shape: neither
+repository's baseline ever started the app, so a rise in wall time is the
+cost of F2 now starting and driving it, not a slowdown (9 of 10 duro-app
+runs passed that F2, in a median 4.5 min, where none was attempted before).
+No run hit a stale step. Both failed runs (t41, t45) were host overload
+(load average 480 to 840), not a wrong step. They did show the skill is
+load-sensitive: t45 stalled on 12-13, after #173 (11-20) lengthened Launch's
+wait, so that fix did not cover it. The sre-agent evidence is a single run;
+the widening does not depend on it, and its pilot stays as is. The person
+may reverse the override by reading the table above.
 
 Widening follows the plan's order: application-landscape (folding
 `author-e2e`), social-planner, website-builder, customer-vision. Open
-questions this measure leaves: Launch under host load (both failures), and
+questions this measure leaves: Launch under host load (both failures, one after #173), and
 whether a hash check (`--check`) is wanted once a `generated-from` step
 fails in a run (4 duro-app hashes are already stale).
 
