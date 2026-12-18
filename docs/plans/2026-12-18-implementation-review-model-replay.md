@@ -92,8 +92,9 @@ Result: **keep Opus**, at the first item (2026-12-18).
 - Candidates: 232 Round 1 reviews with a `[blocking]` finding; 14 trees
   resolved to commits (`tree-sha` over local and PR refs); 8 had their brief
   recoverable whole (reviewers read briefs in pages; pages stitched by line
-  number, kept only when gap-free to end of file). Only item 01 ran: the
-  stop rule fired on it.
+  number, kept only when gap-free to end of file). Only item 01 ran: it was
+  the end-to-end test item (second newest of the 8, not the newest as Phase 2
+  says), and the stop rule fired on it.
 - Deviation, model check: `claude -p` runs were first routed by relais's
   session router (`modelUsage` Sonnet+Haiku, then Haiku alone, $0.02, which
   caught the blocker). Both discarded; reruns with `RELAIS_SESSION_ROUTING=off`
@@ -106,6 +107,10 @@ Result: **keep Opus**, at the first item (2026-12-18).
   replay would not change the decision cheaply; implementation-review stays
   on Opus. A Haiku-routed run caught it once, so a miss is not about model
   size alone; that is noise, not a reason to retry.
+
+## Implementation review
+
+- implementation-review (opus): approve; 1 low fixed (item 01's selection stated); 21k, 20 s.
 
 ## Non-goals
 
