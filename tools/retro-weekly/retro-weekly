@@ -8,6 +8,9 @@
 #   retro-weekly status    {"state":"present|absent|partial"}; off macOS the
 #                          state is "present" with "scheduled":false
 #
+# Exit 0 means the report was written, even when some reviewed sessions failed:
+# the failures are listed in the report and in the notification.
+#
 # The report's first line is `candidates: N`. Every section has content or a
 # one-line gap: a tool that is absent, older or failing never drops one.
 #
@@ -36,6 +39,9 @@ skill="${RETRO_SKILL:-$config_dir/skills/retro/SKILL.md}"
 agent_dir="${RETRO_AGENT_DIR:-$HOME/Library/LaunchAgents}"
 max_sessions=3
 max_bytes="${RETRO_MAX_BYTES:-104857600}" # 100 MB; a 61 MB transcript cost under $1 read by jq windows
+case "$max_bytes" in
+  "" | *[!0-9]*) max_bytes=104857600 ;;
+esac
 budget_usd=1
 session_timeout="${RETRO_SESSION_TIMEOUT:-1200}"
 case "$session_timeout" in
@@ -347,6 +353,7 @@ Sessions: $transcript" \
       sleep "$session_timeout" 3>&- >/dev/null 2>&1 &
       sleeper=$!
       wait "$sleeper"
+      sleeper=''
       if kill -0 "$claude_pid" 2>/dev/null; then
         : >"$marker"
         pkill -P "$claude_pid" 2>/dev/null

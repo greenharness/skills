@@ -616,6 +616,7 @@ class Leftovers(Retro):
         text = self.report(RETRO_SESSION_TIMEOUT="1")
         self.assertLess(time.monotonic() - started, 20)
         self.assertIn("Failed: timed out after 1 s", text)
+        self.assert_gone(pidfile.read_text().strip())
 
 
     def hung_run_alive_after(self, timeout_setting, seconds=2):
