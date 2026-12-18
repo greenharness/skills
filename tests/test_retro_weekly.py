@@ -495,6 +495,26 @@ class Leftovers(Retro):
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(pid), 0)
 
+    def test_a_fast_claude_exit_reaps_the_watchdogs_long_sleep(self):
+        pids = self.sandbox / "sleep-pids"
+        real = shutil.which("sleep")
+        stub(self.stubs / "sleep", f'echo $$ >> \'{pids}\'\nexec {real} "$@"\n')
+        self.setup_one(js({"is_error": False, "result": "candidates: 0"}))
+        started = time.time()
+        self.report(RETRO_SESSION_TIMEOUT="60")
+        self.assertLess(time.time() - started, 10)
+        found = pids.read_text().split()
+        self.assertTrue(found, "the watchdog's sleep was never recorded")
+        for pid in found:
+            for _ in range(30):
+                try:
+                    os.kill(int(pid), 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.1)
+            else:
+                self.fail(f"sleep {pid} outlived the run")
+
     def hung_run_alive_after(self, timeout_setting, seconds=4):
         # A hung claude would be killed at 1200 s if the value were taken as is:
         # still running after `seconds` shows the fallback, not the bad value.
@@ -517,7 +537,7 @@ class Leftovers(Retro):
             with self.subTest(timeout=invalid_timeout):
                 self.assertTrue(self.hung_run_alive_after(invalid_timeout))
 
-    def test_the_timeout_fallback_is_1200(self):
+    def test_the_timeout_fallback_is_not_1_5_seconds(self):
         self.assertTrue(self.hung_run_alive_after("1.5"))
 
     def test_a_forked_child_of_a_hung_session_is_reaped(self):

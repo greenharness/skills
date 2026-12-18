@@ -37,13 +37,13 @@ agent_dir="${RETRO_AGENT_DIR:-$HOME/Library/LaunchAgents}"
 max_sessions=3
 max_bytes="${RETRO_MAX_BYTES:-104857600}" # 100 MB; a 61 MB transcript cost under $1 read by jq windows
 budget_usd=1
-# A prefix rule cannot exclude `sort -o` or `uniq in out`, which write files, so
-# neither is allowed; the retro skill counts with jq instead.
 session_timeout="${RETRO_SESSION_TIMEOUT:-1200}"
 case "$session_timeout" in
   '' | *[!0-9]*) session_timeout=1200 ;;
 esac
 [ "$session_timeout" -gt 0 ] || session_timeout=1200
+# A prefix rule cannot exclude `sort -o` or `uniq in out`, which write files, so
+# neither is allowed; the retro skill counts with jq instead.
 tools='Read,Grep,Glob,Bash(jq:*),Bash(grep:*),Bash(greenbelay mine:*),Bash(head:*),Bash(wc:*)'
 
 # The date n days ago, on BSD and GNU date alike.

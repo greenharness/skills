@@ -41,7 +41,7 @@ with a test where one can fail:
    `out`). A prefix rule cannot exclude a flag that may sit anywhere in the
    arguments (`sort -rno f`, `sort -k1 -o f`), so both leave the allowlist.
    The retro skill's one `sort | uniq -c | sort -rn` filter becomes one `jq`
-   (`jq -n '[inputs|…name]'` then `group_by` + `length`, sorted by count; it slurps names only, and its runtime and memory on the 61 MB transcript are recorded), so the headless run still has
+   (`jq -n '[inputs|…name]'` then `group_by` + `length`, sorted by count; it slurps names only; its runtime and memory were measured by hand on a 164 MB transcript, which is over `RETRO_MAX_BYTES` (100 MB), so the tool would skip such a file and the number bounds the filter's cost rather than a run the tool makes; see Actual), so the headless run still has
    every filter the skill names.
 2. **No per-session timeout.** A `claude -p` that hangs holds the Monday job
    forever. A watchdog subshell, started with fd 3 and its output closed,
@@ -89,7 +89,8 @@ Tests added (each fails before the change):
   `uniq` (the stub records its arguments);
 - a `claude` stub that sleeps 30 s with `RETRO_SESSION_TIMEOUT=1`: the run
   exits 0 in under 15 s, the section reads `Failed: timed out after 1 s`,
-  and the watchdog's `sleep` (a `sleep` stub on the test PATH records its pid) is dead afterwards; the claude stub uses `exec sleep 31` so its own sleep is not confused with it;
+  and the watchdog's `sleep` (a `sleep` stub on the test PATH records its pid) is recorded (its death is asserted by the fast-exit test below, since a `sleep 1` ends itself); the claude stub uses `exec sleep 31` so its own sleep is not confused with it;
+- a `claude` stub that exits at once with `RETRO_SESSION_TIMEOUT=60`: the run ends in under 10 s and every recorded `sleep` pid is dead;
 - an `osascript` stub records its arguments: with one failed session the
   notification carries `1 session(s) failed`; with none it carries no
   `failed`; two sessions, one exit 0 with `is_error` and one timed out,
@@ -107,6 +108,33 @@ Actual: `python3 -m unittest tests.test_retro_weekly`: 55 tests OK (43 plus
 (`test_the_skill_count_filter_counts_tool_names`) passes on the skill's own
 block. Each new test was written to fail before its change; the four
 review findings each map to a test above.
+
+jq count filter, measured by hand (not by a test): on a 164 MB transcript,
+4.8 s and 9.4 MB peak RSS, the same counts as the old `sort | uniq -c |
+sort -rn` pipe (5.3 s). The transcript path, the counts and the timing
+command were not kept in this plan, so these three numbers cannot be
+reproduced from it. The filter's output on the test fixture (Read, Bash,
+Bash, Bash, Read, Grep) is `3 Bash`, `2 Read`, `1 Grep`, which
+`test_the_skill_count_filter_counts_tool_names` asserts. The 164 MB file is
+over `RETRO_MAX_BYTES` (100 MB): the tool would skip such a transcript with
+`Skipped: over the 104857600-byte limit.` and never run the filter on it, so
+the measurement shows the filter's cost, not a case the tool reads. The
+script's own comment cites a 61 MB transcript (read by jq windows, under $1);
+that is the size the tool is meant to read, and no jq-filter timing exists
+for it.
+
+Round 3 (this follow-up of the review): added
+`test_a_fast_claude_exit_reaps_the_watchdogs_long_sleep` (timeout 60, claude
+stub exits at once, pid-recording `sleep` stub; run under 10 s, every
+recorded sleep pid dead within 3 s). It went red when `stop_watchdog`'s
+kill and wait were replaced by `:` ("sleep N outlived the run") and green
+after the restore. The earlier hung-session test's sleep assertion cannot
+fail on its own (`sleep 1` ends itself), so this is the test that covers it.
+After round 3: `python3 -m unittest tests.test_retro_weekly` 56 tests OK;
+`scripts/check.sh` exit 0, 266 tests OK.
+Renamed `test_the_timeout_fallback_is_1200` to
+`test_the_timeout_fallback_is_not_1_5_seconds`, which is what it checks. Moved
+the sort/uniq comment in the script above the `tools=` line.
 
 ## Implementation review
 
@@ -135,8 +163,5 @@ needs a `decisions` line (ticket doc only, no profile); low, a test for the
 approve-with-changes, round 1 resolved. Carried: low, pin the fallback to
 1200 for non-numeric, zero, negative and `1.5`; low, a unit test runs the
 skill's jq count filter on a fixture.
-
-Measured: the new jq filter on a 164 MB transcript, 4.8 s and 9.4 MB peak
-RSS, the same counts as the old `sort | uniq -c | sort -rn` pipe (5.3 s).
 
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=9e3ae2c938e0 -->
