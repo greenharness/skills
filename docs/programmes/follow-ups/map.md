@@ -56,10 +56,17 @@ lows (e2e timeout kills only Playwright's direct child, two load readings on
 a `fail:` and the verdict line, one long `http()` line) and the provisional
 threshold of 30, none decided follow-up work.
 
+2026-12-19, fold of t21 (skills PR #126, merged): t21 closed.
+social-planner's launcher prints `fail: overloaded:` and exits 75
+(social-planner PR #111). Filed from its Resolution:
+[t22](t22-social-planner-verify-probe-timeouts.md), the probe timeouts that
+still raise a traceback, ready. The provisional threshold of 30 is not filed.
+
 - Open: [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
   2026-12-27; [t09](t09-merge-when-green-forgejo-ship.md), Forgejo stays
   manual until `greengate.ship.forgejo-merge` has merged once;
-  [t21](t21-social-planner-launcher-overload-verdict.md), the launcher verdict, ready.
+  [t22](t22-social-planner-verify-probe-timeouts.md), probe timeouts in
+  social-planner's launcher, ready.
 - Nothing is in Not yet specified or Out of scope.
 
 ## Not yet specified
