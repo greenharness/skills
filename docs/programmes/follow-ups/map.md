@@ -49,11 +49,17 @@ runs, and no e2e setup exists to fold. Filed from its Resolution:
 host-overload verdict, ready. social-planner has no follow-ups map, so it is
 filed here, as t19 was.
 
+2026-12-19, fold of t19 (skills PR #124, merged): t19 closed.
+application-landscape's launcher prints `fail: overloaded:` and exits 75
+(application-landscape PR #363). Nothing to file: its Resolution carries three
+lows (e2e timeout kills only Playwright's direct child, two load readings on
+a `fail:` and the verdict line, one long `http()` line) and the provisional
+threshold of 30, none decided follow-up work.
+
 - Open: [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
   2026-12-27; [t09](t09-merge-when-green-forgejo-ship.md), Forgejo stays
   manual until `greengate.ship.forgejo-merge` has merged once;
-  [t19](t19-verify-launcher-overload-verdict-in-application-landscape.md) and
-  [t21](t21-social-planner-launcher-overload-verdict.md), the launcher verdicts, ready.
+  [t21](t21-social-planner-launcher-overload-verdict.md), the launcher verdict, ready.
 - Nothing is in Not yet specified or Out of scope.
 
 ## Not yet specified
