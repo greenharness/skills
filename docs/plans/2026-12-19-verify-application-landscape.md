@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: prog/follow-ups/t17-widen-verify-skill-to-application-landscape
 repos: [skills, application-landscape]
 programme: follow-ups
