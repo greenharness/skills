@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t18-verify-launch-under-host-load
 repos: [skills]
 ticket: skills:follow-ups/t18-verify-launch-under-host-load
@@ -21,11 +21,12 @@ plan-id: p-01MA5W9P07KD85RH0W8PTDB67R
 Launch or Drive fails (stall, cap, deadline, toolchain timeout)
         |
         v
-  load1 / CPUs >= 30 ? --yes--> fail: overloaded ... (exit 75)
+  load1 / CPUs >= 30 ? --yes--> teardown; fail: overloaded (exit 75)
         |                          |
         no                         v
         |                 F2: blocker report, not a repair;
-        v                 no push, run F2 again once load falls
+        v                 no push, run F2 again once load falls;
+                 a third in a row goes to the person
   fail: <plain> (load printed)
         |
         v
@@ -91,6 +92,11 @@ the verdict, not a longer wait.
 - The Launch and Drive text is guidance for generated verify skills; no
   launcher code in this repository changes.
 
+## Implementation review
+
+- implementation-review (opus) round 1: approve-with-changes; Drive pointer and scoped `fail:` line fixed; Verification and Picture fixed here (26k, 43 s).
+- Delta: approve-with-changes; all resolved here; deliberate: wording, after the Delta (one long reflowed Launch line) (19k, 22 s).
+
 ## Code review
 
 - skills: none — markdown and a test of its text
@@ -98,8 +104,14 @@ the verdict, not a longer wait.
 ## Verification
 
 - Input: `python3 -m unittest tests.test_create_verify_skill` with the new
-  test and the old SKILL texts. Expected: the new test fails. Actual: pending.
-- Input: the same with the new texts. Expected: all tests pass. Actual:
-  pending.
+  tests and the SKILL texts of `c84bdde`. The tests pin: exit 75 and
+  `fail: overloaded:` on stderr only after a clean teardown, `128 + signum`
+  kept, stdout the pidfile path alone, timing failures only, the load on
+  every Launch and Drive `fail:` line and on a ready Launch, `load unknown`,
+  the Drive pointer, and in F2 the blocker outside the budget with a third
+  in a row going to the person. Expected: the new tests fail. Actual: 13
+  tests ran, FAILED (failures=16), every failure a new needle.
+- Input: the same with the new texts. Expected: all tests pass. Actual: 13
+  tests ran, OK.
 
 <!-- panel: repos=skills adds= reviewers=backend body-sha=5ca5ff750858 -->
