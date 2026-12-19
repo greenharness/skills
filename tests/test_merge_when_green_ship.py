@@ -68,8 +68,16 @@ class MergeWhenGreenShip(unittest.TestCase):
         self.assertIn("Never run `gh pr merge` or `--auto`", TEXT)
 
     def test_manual_steps_kept(self):
-        for step in ("2. **Poll checks", "4. **If all required checks", "6. **After a merge"):
+        for step in ("2. **Wait for the checks", "4. **If all required checks", "6. **After a merge"):
             self.assertIn(step, TEXT)
+
+    def test_manual_path_waits_with_the_verb_not_a_loop(self):
+        step = section("2. **Wait for the checks", "2b. ")
+        self.assertIn("greengate ci wait --pr <n> --wait 540", step)
+        self.assertNotIn("sleep", step)
+        tag = (ROOT / "parts/gate/skills/tag-release/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("greengate ci wait --sha", tag)
+        self.assertNotIn("gh run view <run-id>", tag)
 
 
 if __name__ == "__main__":
