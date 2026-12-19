@@ -85,6 +85,10 @@ checkout's name (t04's Resolution notes the siblings still failed).
   Filed from its Resolution: [t17](t17-widen-verify-skill-to-application-landscape.md),
   the first widening, ready; [t18](t18-verify-launch-under-host-load.md), Launch under
   host load, ready.
+- [t18](t18-verify-launch-under-host-load.md): the progress signal was right;
+  vite's fixed 60 s module-fetch deadline fails under load, so a loaded host
+  now gets its own verdict (`fail: overloaded:`, exit 75), a blocker in F2.
+  Filed: duro-app t50 and sre-agent t32, each launcher adopts it.
 
 ## Not yet specified
 
