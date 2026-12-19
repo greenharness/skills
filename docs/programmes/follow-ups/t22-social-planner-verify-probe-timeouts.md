@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["social-planner"]
 +++
@@ -29,3 +29,13 @@ A timed-out probe in each named place yields an "unknown" result with a
 one-line message, never a traceback, and `doctor` does not report a live
 group on a `pgrep` timeout. A test per place failed first on the old code.
 The change is merged in social-planner with its checks green.
+
+## Resolution
+
+gist: social-planner's verify launcher reports a probe timeout as "unknown" (one `fail:` line, exit 1, no traceback) in every named place (social-planner PR #112).
+
+`verify.py` runs `lstart()`, `listener_groups` and cleanup's `ps -ww` through one `probe()` that raises `ProbeTimeout`; doctor, drive and cleanup catch it and print `fail: <probe> probe timed out, state unknown (host loaded) — retry`. `doctor` reads a `pgrep` timeout as unknown, not a live group. Review also had these covered: Launch's post-start `lstart` (stays None, cleanup falls back to the command line), drive's `git rev-parse`, cleanup's `pgrep` (signals nothing), and Launch's existing-pidfile `pgrep`.
+
+- Tests: `test_verify.py`, 21 tests; the 9 new `ProbeTimeouts` tests fail on origin/main's `verify.py`, all pass now.
+- Plan: social-planner `docs/plans/2026-12-19-verify-probe-timeouts.md`. Review: implementation review, code-review backend and unix; only lows and design notes remained.
+- Carried, not filed: cleanup now refuses (exit 1) when `pgrep` is unknown instead of killing blind, so a probe-timeout retry is the operator's; probe timeouts exit 1, not 75; a corrupt pidfile still raises a traceback; `lstart` timeout in Launch is silent; `drive` writes evidence to the attestations root if `git rev-parse` fails.
