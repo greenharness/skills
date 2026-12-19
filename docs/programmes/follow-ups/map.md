@@ -42,9 +42,18 @@ Cleanup's reused-pid and survivor branches, a real stall, two simultaneous
 Launches, the E2E_DEV path, the paid-plan journey, OPFS or IndexedDB). None
 is filed: they are unrun checks, not decided follow-up work.
 
+2026-12-19, fold of t20 (skills PR #121, merged): t20 closed.
+verify-social-planner is already merged in social-planner with its real F2
+runs, and no e2e setup exists to fold. Filed from its Resolution:
+[t21](t21-social-planner-launcher-overload-verdict.md), the launcher's
+host-overload verdict, ready. social-planner has no follow-ups map, so it is
+filed here, as t19 was.
+
 - Open: [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
   2026-12-27; [t09](t09-merge-when-green-forgejo-ship.md), Forgejo stays
-  manual until `greengate.ship.forgejo-merge` has merged once.
+  manual until `greengate.ship.forgejo-merge` has merged once;
+  [t19](t19-verify-launcher-overload-verdict-in-application-landscape.md) and
+  [t21](t21-social-planner-launcher-overload-verdict.md), the launcher verdicts, ready.
 - Nothing is in Not yet specified or Out of scope.
 
 ## Not yet specified
