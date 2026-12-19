@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills", "application-landscape"]
 +++
@@ -30,3 +30,41 @@ recorded, and `author-e2e` folded in or kept with the reason. The next
 repository in the order gets its own ticket from this one's fold.
 
 ## Resolution
+
+gist: verify-application-landscape merged (application-landscape PR #362); author-e2e kept with a pointer.
+
+Merged 2026-12-19 as application-landscape PR #362 (checks green, merge
+commit). `create-verify-skill` produced `.claude/skills/verify-application-landscape/`
+(SKILL.md, `scripts/verify.py`, 21 unit tests, three feature files: apercu,
+data-objects, landscapes) and a `.gitignore` negation.
+
+Run recorded (host load 33 to 210 throughout):
+
+- Launch 9 to 24 s over four runs (about 4-5 CPU-s to ready); Doctor exit 0;
+  the three journeys passed; the repo's own `apercu` and `data-objects` e2e
+  specs passed through the fallback; `landscapes` e2e was refused as skipped
+  (gated on `E2E_DEV`), as designed.
+- A second Launch while up was refused with `fail:`; Cleanup left an empty
+  process group, a same-named decoy alive and the state directory gone;
+  SIGINT before ready (exit 130) and SIGTERM at four offsets (143) left no
+  listener, state directory or pidfile.
+- A fresh agent with only the skill passed the `apercu` feature.
+- 12 repairs while generating (wrong page markers, a shadowed `http`, brief
+  wording, a stale 415 s cap, and similar); none in the fresh-agent run
+  beyond four small wording fixes it prompted. No blockers.
+- Design: the built server is used, loopback-forced by a preload, since it
+  honours `AUTH_DEV=1` (it never sets `NODE_ENV`); the environment is built
+  from nothing and a `.env*` file in the worktree makes Launch refuse.
+
+`author-e2e` is kept: it authors Playwright specs (scout, oracle, write,
+prove), where verify starts and drives the app for F2. It now points at the
+new skill and no longer says dev login needs `E2E_DEV=1`.
+
+Unverified: SIGHUP and SIGKILL of the launcher, Cleanup's reused-pid and
+survivor branches, a real stall, two simultaneous Launches, the `E2E_DEV=1`
+path, the paid-plan journey, whether the browser used OPFS or IndexedDB.
+
+Next in the order: social-planner. Filed as a follow-up for the fold (no
+ticket written here).
+
+decided-by: agent (ADR-0080); reopen: set status = "open" in docs/programmes/follow-ups/t17-widen-verify-skill-to-application-landscape.md
