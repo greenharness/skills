@@ -108,6 +108,8 @@ class Generator(unittest.TestCase):
             "and exit 75",
             "a ready Launch prints its load on stderr too",
             "`load unknown`",
+            "Every Launch and Drive `fail:` line prints the load",
+            "reports `fail: overloaded:` with exit 75 as Launch describes",
             "Stdout stays the pidfile path alone.",
             "75 on an overloaded stall, capped wait or missed deadline whose teardown succeeded",
             "exits `128 + signum`",

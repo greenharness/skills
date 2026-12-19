@@ -90,10 +90,10 @@ ignored, add a negation for the skill's directory in the same change.
   its own verdict, whatever the load. At 30 or more, once the teardown has
   succeeded, print `fail: overloaded: load <l> on <n> CPUs` on stderr,
   after the plain failure's own line and diagnostics, and exit 75; below
-  30, fail as before. Every `fail:` line prints the load and the CPU count,
-  and a ready Launch prints its load on stderr too, so passes are counted;
-  where `os.getloadavg` is unavailable it prints `load unknown` and fails
-  plainly. Stdout stays the pidfile path alone. The 30 is provisional:
+  30, fail as before. Every Launch and Drive `fail:` line prints the load
+  and the CPU count, and a ready Launch prints its load on stderr too, so
+  passes are counted; where `os.getloadavg` is unavailable it prints
+  `load unknown` and fails plainly. Stdout stays the pidfile path alone. The 30 is provisional:
   passes came at about 18 per CPU and failures at 40 to 70, so the printed
   loads recalibrate it.
 - Non-interactive: `CI=1 NO_COLOR=1`, a free port (bind port 0, read it
@@ -200,7 +200,9 @@ handles (roles, labels, test ids, flags) in preference to coordinates. For a
 user interface, say to hand the browser work to the `browser-check` agent
 with the route, login and seed; add a fallback line for a checkout that does
 not have that agent (drive it with the project's own e2e runner). Every step
-that needs another Green Harness part carries a fallback line.
+that needs another Green Harness part carries a fallback line. A Drive
+step that fails on timing alone (a journey's own timeout) reads the load and
+reports `fail: overloaded:` with exit 75 as Launch describes.
 
 ### Evidence
 
