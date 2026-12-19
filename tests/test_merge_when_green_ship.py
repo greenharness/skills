@@ -76,7 +76,7 @@ class MergeWhenGreenShip(unittest.TestCase):
         self.assertIn("greengate ci wait --pr <n> --wait 540", step)
         self.assertNotIn("sleep", step)
         tag = (ROOT / "parts/gate/skills/tag-release/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("greengate ci wait --sha", tag)
+        self.assertIn("greengate ci wait --run <run-id>", tag)
         self.assertNotIn("gh run view <run-id>", tag)
 
 

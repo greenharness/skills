@@ -26,4 +26,4 @@ prose the verb makes unnecessary is deleted.
 
 ## Verification
 
-`python3 -m unittest discover tests`, `scripts/check.sh`.
+`python3 -m unittest tests.test_merge_when_green_ship` (OK); the commit gate (26 checks) passes.
