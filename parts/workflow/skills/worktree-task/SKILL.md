@@ -228,6 +228,10 @@ below names one of them.
     stop and report without pushing. Missing credentials or infrastructure
     is a blocker report, not a fix. Changes the person asks for do not
     count against the budget.
+  - A verify skill's `fail: overloaded:` verdict (exit 75) is a blocker
+    report too, not a repair and not counted against the budget: do not
+    push, and run F2 again once the load falls. A third `overloaded` in a
+    row is reported as a failure to the person, not waited out again.
 - **F3. Record.** In the plan: input → expected → actual per check, tick
   the phases, append Decision log / Outcome. Set `status: done` only if
   verification passed AND this PR implements the last phase. Record only
