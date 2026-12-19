@@ -113,11 +113,12 @@ Standing rule (see `~/.claude/CLAUDE.md` § Git hygiene): in repos where a `v*` 
    gate tests the working tree), not from the live checkout.
    (If the repo also needs the commit itself pushed to `main` first, per the repo-ownership rule, push the branch before or together with the tag — check the repo's actual release workflow trigger.)
 
-4. **Watch the release workflow, verifying `conclusion` explicitly** (not `gh run watch --exit-status` alone — see `~/.claude/CLAUDE.md` § Before pushing):
+4. **Wait for the release workflow with `greengate ci wait`, verifying its exit** (never `gh run watch --exit-status`, never a hand loop — see `~/.claude/CLAUDE.md` § Before pushing). Alone in its command, Bash `timeout` 600000 ms:
    ```bash
-   gh run list --repo <owner>/<repo> --limit 1 --json databaseId,status,conclusion
-   gh run view <run-id> --json conclusion --jq .conclusion
+   gh run list --repo <owner>/<repo> --commit <tagged commit sha> --json databaseId,workflowName,event --limit 10   # its own step: find the release run
+   greengate ci wait --run <run-id> --wait 540
    ```
+   When no release run is listed yet, list again; never fall back to `--sha` on a commit already green from its push CI. Wait on the release run's id, not `--sha`: a commit already green from its push CI would read green before the release run is listed. Use `--sha <sha>` only where the release checks are the only ones on that commit. Exit 0 green; 10 red (the `failed:` line names the job); 11 blocked or unreadable; 75 pending at the cap, run the `rerun:` line on stderr again; 3 unknown target (the run id is wrong; list again). Only exit 0 lets step 5 start.
 
 5. **Verify the published artifact itself — not just "workflow: success."** A green workflow can still ship a stale/broken artifact (e.g. a chart-publish PR merging a stale `Chart.yaml`, or Flux sitting on the prior OCI revision for its reconcile interval). Check the actual thing:
    - npm: `npm view <pkg>@<version>` or `npm pack <pkg>@<version>` and inspect.

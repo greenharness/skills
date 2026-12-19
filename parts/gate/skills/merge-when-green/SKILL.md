@@ -1,6 +1,6 @@
 ---
 name: merge-when-green
-description: Poll a PR's checks until they pass, then merge it. Use for EVERY PR merge: whenever asked to "merge", "merge when green" or "merge once CI passes", AND without being asked, for every implementation PR an agent opened (worktree-task F9) — never gh pr merge --auto, never a hand-written poll loop or curl to /merge.
+description: Wait for a PR's checks until they pass, then merge it. Use for EVERY PR merge: whenever asked to "merge", "merge when green" or "merge once CI passes", AND without being asked, for every implementation PR an agent opened (worktree-task F9) — never gh pr merge --auto, never a hand-written poll loop or curl to /merge.
 ---
 
 # merge-when-green
@@ -102,34 +102,13 @@ It polls the head sha's checks to a deadline (`--wait SECONDS`, default 540, abo
 
 **Manual path** (steps 2 to 6): for Forgejo and the other cases in 1c, and the fallback when `ship` exits 1. `greengate ship` does steps 2, 3, 4, 5 and 6 itself.
 
-2. **Poll checks to completion — as a loop you can watch, not a single blind wait.** `gh run watch --exit-status` is unreliable (it has returned exit 0 for runs that actually concluded `failure` — see `~/.claude/CLAUDE.md` § Before pushing). Poll the PR's checks directly instead:
+2. **Wait for the checks with `greengate ci wait`, never a hand loop.** `gh run watch --exit-status` is unreliable (it has returned exit 0 for runs that actually concluded `failure` — see `~/.claude/CLAUDE.md` § Before pushing). Run, alone in its command and with a Bash `timeout` of 600000 ms (GitHub and Forgejo alike):
    ```bash
-   gh pr checks <n> --repo <owner>/<repo>
+   greengate ci wait --pr <n> --wait 540
    ```
-   or, for a specific run:
-   ```bash
-   gh run view <run-id> --json status,conclusion --jq '{status,conclusion}'
-   ```
-   Loop until `status` is `completed` for all required checks. Use `until`/`sleep` in a single foreground command, or check back periodically — don't spin tightly.
+   (`--run <id>` for one run.) The cap is 540 s, above 570 is refused. Exit 0: all green, read the result as step 3. Exit 10: a check is red, the last `failed:` line names it; stop, never merge. Exit 11: blocked or unreadable, report it. Exit 75: still pending; when the detail says `no checks reported yet`, read `mergeStateStatus` (below) before any rerun, otherwise run the `rerun:` line on stderr again, at most 6 times, then report `TIMEOUT` with the check that never completed and stop. Exit 3: no such PR or run. Exit 1: report the `why:` line. Exit 2: run `greengate ci wait --help` (greengate too old: report it). Never merge on a timeout. Wrap no hand loop around it.
 
-   **Every poll loop gets a deadline.** An `until` loop with no exit runs
-   forever on a check that stays `pending` (a 6 h 14 min background loop did
-   on 2026-11-06, over eight PRs):
-   ```bash
-   end=$((SECONDS+3600)); until <all checks completed> || [ $SECONDS -ge $end ]; do sleep 45; done
-   [ $SECONDS -ge $end ] && echo TIMEOUT
-   ```
-   - Print `TIMEOUT` when the deadline fires and report the check that never
-     completed. Never merge on a timeout.
-   - Iterate over several PRs or runs with an array (`prs=(1 2 3); for p in "${prs[@]}"`):
-     zsh does not word-split an unquoted `$var`, so a loop over a string
-     visits it once and never finishes. Do not hide the status call with
-     `2>/dev/null` inside the loop.
-   - When a narrower poll replaces an older one, `TaskStop` the older one in
-     the same turn. Before a long wait, check for leftover background shells
-     of this session.
-
-   **No checks reported: read `mergeStateStatus` before waiting.** When `gh pr checks <n>` lists zero checks (it prints `no checks reported on the '<branch>' branch` and exits 1, which an `until` loop reads as "not yet"), do not poll for a runner. Run `gh pr view <n> --repo <owner>/<repo> --json mergeStateStatus,mergeable` first. `DIRTY` or `mergeable: CONFLICTING` (a conflict with the base) means GitHub ran no workflow on the PR; name the conflict in the report and resolve it in the worktree (worktree-task F1), then push again. `UNKNOWN` is GitHub still computing after a sibling merge: read again after about 10 s before deciding. `DRAFT` means the repository's workflows skip drafts: waiting does not help. When the plan lands this PR, run `gh pr ready <n> --repo <owner>/<repo>` wait about 15 s, then read the checks again; if there are still zero checks, the workflow does not list `ready_for_review` under `pull_request.types`: report it and stop. Otherwise (the plan does not land this PR) report the PR as a draft and stop. Only `CLEAN`, `BLOCKED` or `UNSTABLE` with still no checks is a question for the runner to wait on.
+   **No checks reported: read `mergeStateStatus` before waiting.** When `greengate ci wait` or `gh pr checks <n>` finds zero checks ("no checks reported yet"), do not poll for a runner. Run `gh pr view <n> --repo <owner>/<repo> --json mergeStateStatus,mergeable` first. `DIRTY` or `mergeable: CONFLICTING` (a conflict with the base) means GitHub ran no workflow on the PR; name the conflict in the report and resolve it in the worktree (worktree-task F1), then push again. `UNKNOWN` is GitHub still computing after a sibling merge: read again after about 10 s before deciding. `DRAFT` means the repository's workflows skip drafts: waiting does not help. When the plan lands this PR, run `gh pr ready <n> --repo <owner>/<repo>` wait about 15 s, then read the checks again; if there are still zero checks, the workflow does not list `ready_for_review` under `pull_request.types`: report it and stop. Otherwise (the plan does not land this PR) report the PR as a draft and stop. Only `CLEAN`, `BLOCKED` or `UNSTABLE` with still no checks is a question for the runner to wait on.
 
 2b. **Check the plan, warn only.** If the PR adds or changes a file under
    `docs/plans/`, read its front matter from the PR head: a plan still
@@ -200,7 +179,7 @@ It polls the head sha's checks to a deadline (`--wait SECONDS`, default 540, abo
 An `rnd` PR whose CI posts `greensummit/push-gate` (1a) runs no build or test in CI. One job verifies the push gate's signed note on the head and posts the commit status `greensummit/push-gate`; main runs the full suite after the merge and posts `greensummit/main-tests` (`ci.red-rnd-main-is-fixed-forward`).
 
 - **Green** is the `greensummit/push-gate` status `success` on the head sha. Other checks on the PR do not decide. On GitHub read the newest one with `gh api repos/<owner>/<repo>/commits/<sha>/statuses --jq '[.[] | select(.context=="greensummit/push-gate")][0].state'`; on another forge, its statuses API, where a terminal state wins over `pending`. An agent's word, a local run or a missing status is never green.
-- **Missing**: wait as for a PR with no checks. Print `waiting for greensummit/push-gate on <short sha>` once, and again only when the state changes. Stop after 30 minutes with `TIMEOUT: greensummit/push-gate never posted on <short sha>` and the command to re-check; never merge on a timeout.
+- **Missing**: wait with `greengate ci wait --sha <head> --wait 540`, rerunning its `rerun:` line until 30 minutes have passed; after any exit but 75, read the push-gate status again as its own step, because only that status decides. Print `waiting for greensummit/push-gate on <short sha>` once, and again only when the state changes. Stop after 30 minutes with `TIMEOUT: greensummit/push-gate never posted on <short sha>` and the command to re-check; never merge on a timeout.
 - **`failure`**: red, as in step 5. Its description says what to do (usually `greengate land` again, which signs the note).
 - **Before the merge, read main.** Take main's latest `greensummit/main-tests` status (on `git rev-parse origin/<base>`). On `failure`, append its description as posted (normally `red main since <sha>: <test ids>`) to the repository's inbox as one line, and still merge: a red `rnd` main blocks nothing and nothing reverts it. Turn control characters into spaces, write once, and skip the write when the inbox already holds that same text (a new failure in the same red streak keeps the `since` sha but names new ids, so it is filed):
   ```bash
@@ -217,8 +196,8 @@ An `rnd` PR whose CI posts `greensummit/push-gate` (1a) runs no build or test in
 
 ## Another forge
 
-On a forge without `gh` (Forgejo, Gitea, GitLab), the rules are the same: poll
-every check of the head commit to completion, read the result as its own step,
+On a forge without `gh` (Forgejo, Gitea, GitLab), the rules are the same: `greengate ci wait --pr <n>`
+(or `--sha`) waits for every check of the head commit, read the result as its own step,
 never use the forge's own "merge when checks succeed" switch, then merge. Keep
 the forge's API recipe (host, credentials) in a local skill or note of your
 own: it is machine-specific and does not belong here.
