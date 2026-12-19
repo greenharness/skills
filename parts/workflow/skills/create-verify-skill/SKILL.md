@@ -79,6 +79,23 @@ ignored, add a negation for the skill's directory in the same change.
   600000 (or in the background): a tool timeout SIGKILLs the launcher before
   it can tear down. A fixed deadline of 60 s or more is enough only when
   the start is not CPU-bound, and the skill says why.
+- Report host overload as its own verdict. No wait outlasts a deadline
+  inside the app's own toolchain: under load 690 to 840 on 12 CPUs,
+  duro-app's vite SSR runner gave up on each module fetch after its fixed
+  60 s, the server answered 500 and went idle, and the progress wait rightly
+  read that as a stall. So when Launch or a Drive step fails on timing
+  alone (a stall, the cap, a missed deadline), read the 1-minute load per
+  logical CPU, `os.getloadavg()[0] / os.cpu_count()`, at that moment. A
+  failed assertion, a startup exception or a missing prerequisite keeps
+  its own verdict, whatever the load. At 30 or more, once the teardown has
+  succeeded, print `fail: overloaded: load <l> on <n> CPUs` on stderr,
+  after the plain failure's own line and diagnostics, and exit 75; below
+  30, fail as before. Every `fail:` line prints the load and the CPU count,
+  and a ready Launch prints its load on stderr too, so passes are counted;
+  where `os.getloadavg` is unavailable it prints `load unknown` and fails
+  plainly. Stdout stays the pidfile path alone. The 30 is provisional:
+  passes came at about 18 per CPU and failures at 40 to 70, so the printed
+  loads recalibrate it.
 - Non-interactive: `CI=1 NO_COLOR=1`, a free port (bind port 0, read it
   back, and retry Launch once on a new port if the bind then fails), no
   prompt that can stall. Output goes to a log file, never to the session.
@@ -150,7 +167,9 @@ ignored, add a negation for the skill's directory in the same change.
   the state directory, the log and a `null` start time), and prints
   `fail: <pgid> still has <pids> — check pgrep -lg <pgid>` on stderr.
   It does not take step 4's exit codes: it exits `128 + signum` (129 on
-  HUP, 130 on INT, 143 on TERM), and 1 on a stall, a capped wait, a missed deadline or a survivor.
+  HUP, 130 on INT, 143 on TERM), 75 on an overloaded stall, capped wait
+  or missed deadline whose teardown succeeded, and 1 on any other stall,
+  capped wait or missed deadline, or a survivor.
   It covers
   launch-until-ready only: once ready, the launcher exits and leaves the app
   up, since every agent tool call is a fresh process. A shell recipe (no

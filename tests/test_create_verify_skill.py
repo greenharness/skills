@@ -96,6 +96,25 @@ class Generator(unittest.TestCase):
             with self.subTest(needle):
                 self.assertIn(needle, " ".join(self.text.split()))
 
+    def test_host_overload_is_its_own_verdict(self):
+        """A timing failure on a loaded host exits 75, after teardown (follow-ups t18)."""
+        flat = " ".join(self.text.split())
+        for needle in (
+            "Report host overload as its own verdict.",
+            "fails on timing alone",
+            "`os.getloadavg()[0] / os.cpu_count()`",
+            "keeps its own verdict, whatever the load",
+            "once the teardown has succeeded, print `fail: overloaded: load <l> on <n> CPUs` on stderr",
+            "and exit 75",
+            "a ready Launch prints its load on stderr too",
+            "`load unknown`",
+            "Stdout stays the pidfile path alone.",
+            "75 on an overloaded stall, capped wait or missed deadline whose teardown succeeded",
+            "exits `128 + signum`",
+        ):
+            with self.subTest(needle):
+                self.assertIn(needle, flat)
+
     def test_no_machine_specific_text(self):
         for needle in ("/Users/", "homelab", "daddyshome"):
             with self.subTest(needle):
@@ -107,6 +126,17 @@ class WiringIntoWorktreeTask(unittest.TestCase):
         text = (SKILLS / "worktree-task/SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(text.count(F2_PREFERENCE), 1)
         self.assertIn("create-verify-skill", text)
+
+    def test_f2_overload_is_a_blocker_not_a_repair(self):
+        text = " ".join((SKILLS / "worktree-task/SKILL.md").read_text(encoding="utf-8").split())
+        for needle in (
+            "`fail: overloaded:` verdict (exit 75) is a blocker report too",
+            "not counted against the budget",
+            "run F2 again once the load falls",
+            "A third `overloaded` in a row is reported as a failure to the person",
+        ):
+            with self.subTest(needle):
+                self.assertIn(needle, text)
 
     def test_preview_guide_has_a_sign_in_line(self):
         text = (SKILLS / "worktree-task/preview-guide-template.md").read_text(encoding="utf-8")
