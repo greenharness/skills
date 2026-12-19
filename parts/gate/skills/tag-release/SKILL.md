@@ -118,7 +118,7 @@ Standing rule (see `~/.claude/CLAUDE.md` § Git hygiene): in repos where a `v*` 
    gh run list --repo <owner>/<repo> --commit <tagged commit sha> --json databaseId,workflowName,event --limit 10   # its own step: find the release run
    greengate ci wait --run <run-id> --wait 540
    ```
-   Wait on the release run's id, not `--sha`: a commit already green from its push CI would read green before the release run is listed. Use `--sha <sha>` only where the release checks are the only ones on that commit. Exit 0 green; 10 red (the `failed:` line names the job); 11 blocked or unreadable; 75 pending at the cap, run the `rerun:` line on stderr again; 3 unknown target (the run id is wrong; list again). Only exit 0 lets step 5 start.
+   When no release run is listed yet, list again; never fall back to `--sha` on a commit already green from its push CI. Wait on the release run's id, not `--sha`: a commit already green from its push CI would read green before the release run is listed. Use `--sha <sha>` only where the release checks are the only ones on that commit. Exit 0 green; 10 red (the `failed:` line names the job); 11 blocked or unreadable; 75 pending at the cap, run the `rerun:` line on stderr again; 3 unknown target (the run id is wrong; list again). Only exit 0 lets step 5 start.
 
 5. **Verify the published artifact itself — not just "workflow: success."** A green workflow can still ship a stale/broken artifact (e.g. a chart-publish PR merging a stale `Chart.yaml`, or Flux sitting on the prior OCI revision for its reconcile interval). Check the actual thing:
    - npm: `npm view <pkg>@<version>` or `npm pack <pkg>@<version>` and inspect.

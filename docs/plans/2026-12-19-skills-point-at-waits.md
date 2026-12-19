@@ -26,4 +26,4 @@ prose the verb makes unnecessary is deleted.
 
 ## Verification
 
-`python3 -m unittest tests.test_merge_when_green_ship` (OK); the commit gate (26 checks) passes.
+`python3 -m unittest tests.test_merge_when_green_ship` (OK): the `ci wait --pr … --wait 540` line is present, step 2 has no `sleep`, tag-release waits on `--run <run-id>` and has no `gh run view`; the commit gate (26 checks) passes.
