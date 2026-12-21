@@ -105,6 +105,10 @@ def make_repo(scratch_dir):
     git(up, "add", "-A")
     git(up, "commit", "-q", "-m", "base")
     subprocess.run(["git", "clone", "-q", str(up), str(wt)], check=True, env=ENV, timeout=60)
+    # the clone does not inherit the upstream's identity: set it on the clone, as CI has no global one
+    for k, v in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false"),
+                 ("core.hooksPath", "/dev/null")):
+        git(wt, "config", k, v)
     git(wt, "checkout", "-q", "-b", "pr")
     return up, wt
 
