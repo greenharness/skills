@@ -1,0 +1,127 @@
+---
+status: active
+branch: prog/follow-ups/f317-skills-merge-when-green-rnd-base-race
+repos: [skills]
+adrs: []
+ticket: decisions:follow-ups/f317-skills-merge-when-green-rnd-base-race
+plan-id: p-01MABJP32QSFRYE75WM7VCDYEX
+---
+# R&D merge checks the lockfile on the merge result
+
+## Review panel
+👉 **Decide:** none — approve if the R&D merge should refuse a lockfile that a frozen install rejects, on the recorded head.
+📍 skills · 1 phase · 1 PR · next: Phase 1 · Panel: backend (sonnet), lang:python (sonnet), codex (gpt-6-astra).
+**Changed by review:** head-SHA binding with `--match-head-commit`; workspace-root markers; install before the 1d reread, not after.
+**Verdicts:** 2 approve-with-changes, 1 approve; 9 carried; words 531 → 1006 (×1.90); remove 0, merge 0.
+**Carried into implementation:** the clean-tree check reads only tracked changes; the verification names the stale-SKILL.md input; the test pins the `install not verified` wording; the fake-gh test asserts argv; each workspace marker gets its own fixture; `*-lock.*` also matches `foo-lock.txt` (harmless).
+
+## Goal
+
+An `rnd` PR merged by merge-when-green must not put a lockfile on main that
+a frozen install refuses. f206's sequence (two green PRs that each touch
+`package.json`) merged cleanly with git and broke main's install. Step 1d
+already refuses a head that is behind its base, so the second PR is
+rebased and checked again. What is missing is the check on the merge result
+itself: the R&D branch merges on the push-gate status alone, and `rnd` CI
+runs no install, so nothing reads the lockfile of the tree that lands.
+
+## Non-goals
+
+- Changing step 1d, the One call, the Manual path or the maintenance path.
+- Running a build or test in CI for `rnd` PRs: that is the R&D design.
+- Choosing a package manager for any repository: the check runs the one
+  the lockfile at the root names, from the table in the step itself.
+
+## Code review
+
+The skills repository has no review profile that fits markdown skill text.
+- skills: lang:python (unix, tui left out: no command line; the skill text is reviewed by implementation-review)
+
+## Behaviour
+
+On the R&D branch, record the head SHA whose push-gate status reads `success`.
+Run the install step below on that SHA as its own step, then read step 1d
+again as its own step (`rc=0`). The PR's head (`headRefOid`) must still equal
+the recorded SHA; otherwise restart at step 1 and repeat the checks and the
+install. Merge with the forge's expected-head condition, in one command: on
+GitHub, the merge's head-commit match (`--match-head-commit`, confirmed
+against `gh` in the implementation), or the other forge's atomic equivalent.
+If that condition is unavailable or rejected, do not merge. Tests pin the SHA
+comparison and extract the merge command, run against a fake forge that
+accepts an unchanged head and rejects one moved after the final reread. The install step runs only when the PR's diff against its base
+touches a manifest or lockfile. The worktree must be at `<head-sha>`; the
+install runs at the root only. It is chosen by the lockfile at the root, run
+bare with lifecycle scripts off: `pnpm install --frozen-lockfile --ignore-scripts`,
+`npm ci --ignore-scripts`, `yarn install --immutable --mode=skip-build`,
+`uv sync --locked`, `go mod verify` then `go list -mod=readonly ./...`,
+`cargo fetch --locked`. Each fails when the lockfile disagrees with the
+manifest. Afterwards `git status --short` must be empty. Exit 0 and a clean
+tree: go on to step 1d. Any other exit: do not merge; report the install's
+last error line and hand the PR back to the person. A 10-minute timeout, or a
+registry or network error, reads `install not verified`, also does not merge,
+and is not reported as a lockfile fault: only a lockfile-mismatch message is one.
+A repository with no lockfile at the root skips the install. The step always
+prints one line, `lockfile check: <manager> rc=<n>` or `skipped: <reason>`.
+
+The diff test is `git -C <worktree> diff --name-only origin/<base>...<head-sha>`,
+matched on the basename of each path against `package.json`, `*.lock`,
+`*-lock.*`, `go.mod`, `go.sum`, `Cargo.toml`, `pyproject.toml`. A nested
+manifest belonging to the root workspace triggers the root install even
+when the root manifest and lockfile are unchanged. Membership is read from the
+root: `workspaces` in `package.json`, `pnpm-workspace.yaml`, `[tool.uv.workspace]`,
+`go.work`, or `[workspace]` in `Cargo.toml`; `pnpm-workspace.yaml`, `go.work` and
+`bun.lockb` also count as manifests in the diff test. Independent nested
+projects are reported on that line as outside this root-only check; the step
+does not install inside them. The test adds a workspace fixture changing only
+`packages/app/package.json` with an unchanged root lockfile: the root install
+must run and reject the stale lockfile. Residual
+race, as step 1d already states: a base that moves after 1d is read is not
+caught here.
+
+## Phases
+
+- [ ] Phase 1 — the R&D merge step runs the frozen install on the head (checked
+  against its base by step 1d) when the diff touches a manifest or lockfile. A
+  unit test pins the wording, extracts the diff command and runs it on fixtures
+  (a manifest, a lockfile, docs only, a nested manifest), and
+  runs the extracted install against a fake manager on PATH that exits 1 to pin
+  that the command propagates the exit status, asserts the text says "do not merge" for every non-zero case, and pins the extracted merge command (one command, `--match-head-commit <recorded-sha>`) by running it against a fake `gh` on PATH that exits non-zero when the head differs from the recorded SHA (the merge decision itself is prose; this tests only the command): `parts/gate/skills/merge-when-green/SKILL.md`,
+  `tests/test_merge_when_green_rnd_lockfile.py`
+
+## Verification
+
+- Phase 1: `python3 -m unittest discover -s tests -v` → the new test passes,
+  the existing merge-when-green tests still pass → <observed>
+- Phase 1: `./scripts/check.sh` → exits 0 → <observed>
+- Phase 1: the diff-test command on a fixture where only `package.json`
+  changed prints `package.json`, and on a fixture touching only `docs/` prints
+  nothing → <observed>
+- Phase 1: a fixture that adds a dependency to `package.json` with an unchanged
+  `pnpm-lock.yaml` → `pnpm install --frozen-lockfile --ignore-scripts` exits
+  non-zero; the diff test also matches `pnpm-lock.yaml` → <observed rc>
+- Phase 1: `gh pr merge --help` lists `--match-head-commit` → <observed>
+- "Tests pass" is not a check on its own: the test must fail on the pre-change
+  SKILL.md text → <observed>
+
+## Decision log
+- 2026-12-21 — the base re-read is not repeated as new work: step 1d already
+  does it (`7a8107d`, Dec 14, after f206's Dec 13 merge), so this plan adds only
+  the frozen install on the merge result, because `rnd` CI runs no install and
+  1d proves containment, not that the lockfile installs.
+- 2026-12-21 — round 1 edits grew the body past ×1.25, because the reviewers
+  found wrong statements: `worktree-task` has no bootstrap table, the install
+  ran after 1d instead of before the merge, and `uv sync --frozen` and
+  `cargo fetch` accept a stale lockfile. Those are corrections, exempt from the
+  growth rule; the lockfile commands and the failure-case test are what the
+  plan is for.
+
+## Outcome
+
+## Full reviews (reference)
+
+- **Backend** (sonnet): round 1 approve-with-changes (5 findings, 4 applied); round 2 approve-with-changes (3 findings: 1 applied, 1 carried, 1 carried); final delta approve-with-changes (0 applied; 1 medium carried: Phase 1 says "checked against its base by step 1d" while Behaviour orders install, 1d, headRefOid compare, merge; 2 low carried).
+- **lang:python** (sonnet): round 1 approve-with-changes (6 findings, 4 applied); round 2 approve-with-changes (6 findings, 1 high applied, 5 carried); final delta approve (1 carried).
+- **codex** (gpt-6-astra): approve-with-changes (2 high applied, 1 medium carried).
+- Verdicts and tokens are in the review ledger (`greenbelay plan-review stats`).
+
+<!-- panel: repos=skills reviewers=plan-review-backend,plan-review-language,codex body-sha=0fc7de455703 -->
