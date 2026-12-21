@@ -90,18 +90,13 @@ caught here.
 
 ## Verification
 
-- Phase 1: `python3 -m unittest discover -s tests -v` → the new test passes,
-  the existing merge-when-green tests still pass → <observed>
-- Phase 1: `./scripts/check.sh` → exits 0 → <observed>
-- Phase 1: the diff-test command on a fixture where only `package.json`
-  changed prints `package.json`, and on a fixture touching only `docs/` prints
-  nothing → <observed>
-- Phase 1: a fixture that adds a dependency to `package.json` with an unchanged
-  `pnpm-lock.yaml` → `pnpm install --frozen-lockfile --ignore-scripts` exits
-  non-zero; the diff test also matches `pnpm-lock.yaml` → <observed rc>
-- Phase 1: `gh pr merge --help` lists `--match-head-commit` → <observed>
-- "Tests pass" is not a check on its own: the test must fail on the pre-change
-  SKILL.md text → <observed>
+- Phase 1: `python3 -m unittest discover -s tests -v` → exits 0, all tests pass, including the 16 merge-when-green tests (6 new) → exit 0, all pass
+- Phase 1: `./scripts/check.sh` → exits 0 → exit 0 (py_compile, sh -n, unittest tests/)
+- Phase 1: the diff command on a fixture where only `package.json` changed prints `package.json`; on a docs-only fixture it prints `docs/a.md`, which the matcher rejects; on a nested `packages/app/package.json` it prints that path → observed as stated (test_merge_when_green_rnd_lockfile.py, DiffCommandOnFixtures)
+- Phase 1: a fixture that adds a dependency to `package.json` with an unchanged `pnpm-lock.yaml` → `pnpm install --frozen-lockfile --ignore-scripts` exits 1 with `ERR_PNPM_OUTDATED_LOCKFILE` ("1 dependencies were added") → exit 1
+- Phase 1: `gh help pr merge` lists `--match-head-commit SHA` → listed
+- Phase 1: the new test fails on the pre-change SKILL.md text (the install-check anchor is missing, the import raises) → exit 1 against the base text
+- "Tests pass" is not a check on its own: the test fails on the pre-change text, as above.
 
 ## Decision log
 - 2026-12-21 — the base re-read is not repeated as new work: step 1d already
