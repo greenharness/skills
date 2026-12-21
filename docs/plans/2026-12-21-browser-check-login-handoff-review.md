@@ -38,7 +38,7 @@ none (one agent-text file)
 
 ## Verification
 
-`scripts/check.sh` passes. Grep `chrome-pilot with this brief` in
+`scripts/check.sh` exits 0 (26 checks passed, incl. the parts/ scan). Grep `chrome-pilot with this brief` in
 browser-check.md: the `hand-off:` literal appears identically in the prose and
 the block; grep `isolated profile`: the login rule is scoped to it.
 
