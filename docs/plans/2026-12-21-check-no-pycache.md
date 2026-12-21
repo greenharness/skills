@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f321-skills-check-pycache-from-py-compile
 repos: [skills]
 adrs: []
@@ -32,3 +32,9 @@ bytecode. Syntax errors still fail the step.
 Remove every `__pycache__`, run `scripts/check.sh`, expect exit 0 and
 `find . -name __pycache__` empty; with a syntax error injected into
 sweep.py, expect a non-zero exit.
+
+## Result
+
+Observed: with all `__pycache__` removed, `sh scripts/check.sh` exited 0 (293
+tests OK) and `find` listed none; `git status` showed only check.sh changed.
+With `def (` appended to sweep.py the check exited 1.

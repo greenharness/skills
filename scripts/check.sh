@@ -44,11 +44,13 @@ done
 if [ "$#" -eq 0 ]; then
     command -v python3 >/dev/null 2>&1 || { echo "check: python3 is missing" >&2; exit 2; }
     echo "check: py_compile sweep.py"
-    python3 -m py_compile "$root/parts/workflow/skills/worktree-sweep/sweep.py" || rc=1
+    # compile() in memory: py_compile would write a __pycache__ into the checkout.
+    python3 -B -c 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")' \
+        "$root/parts/workflow/skills/worktree-sweep/sweep.py" || rc=1
     echo "check: sh -n retro-weekly"
     sh -n "$root/tools/retro-weekly/retro-weekly" || rc=1
     [ -x "$root/tools/retro-weekly/retro-weekly" ] || { echo "check: retro-weekly is not executable" >&2; rc=1; }
     echo "check: unittest tests/"
-    python3 -m unittest discover -s "$root/tests" || rc=1
+    python3 -B -m unittest discover -s "$root/tests" || rc=1
 fi
 exit "$rc"
