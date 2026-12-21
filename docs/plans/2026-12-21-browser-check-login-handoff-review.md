@@ -38,4 +38,10 @@ none (one agent-text file)
 
 ## Verification
 
-`scripts/check.sh`.
+`scripts/check.sh` passes. Grep `chrome-pilot with this brief` in
+browser-check.md: the `hand-off:` literal appears identically in the prose and
+the block; grep `isolated profile`: the login rule is scoped to it.
+
+Review round 1 (implementation-review) added: the relay instruction rides the
+report's `not checked:` line, where the caller reads it, not only the agent
+body; and a Claude-in-Chrome login page reports `hand-off: none`.

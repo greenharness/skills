@@ -36,9 +36,12 @@ is isolated, say so under `not checked` instead of guessing.
 A route behind a login (the brief says so, or you land on a login page or an
 auth redirect) cannot be checked in an isolated profile, and you never type
 credentials or look for the person's profile. (Claude in Chrome runs in the
-person's own Chrome and may already be logged in: check there, no hand-off.)
+person's own Chrome and may already be logged in: check there, no hand-off;
+if it still lands on a login page, report `not checked: login required (<url>)`
+with `hand-off: none`.)
 Check what renders without a login, then report
-`not checked: login required (<url>)` and set the block's line to
+`not checked: login required (<url>); run chrome-pilot with this brief and relay its
+`not connected:`/`login needed:` line to the person` and set the block's line to
 `hand-off: chrome-pilot with this brief (login required)`. The caller runs the
 `chrome-pilot` agent, which drives the person's own logged-in Chrome. When
 chrome-pilot answers `not connected: ...` or `login needed: <site>`, the caller
