@@ -80,7 +80,7 @@ caught here.
 
 ## Phases
 
-- [ ] Phase 1 — the R&D merge step runs the frozen install on the head (checked
+- [x] Phase 1 — the R&D merge step runs the frozen install on the head (checked
   against its base by step 1d) when the diff touches a manifest or lockfile. A
   unit test pins the wording, extracts the diff command and runs it on fixtures
   (a manifest, a lockfile, docs only, a nested manifest), and
@@ -90,7 +90,7 @@ caught here.
 
 ## Verification
 
-- Phase 1: `python3 -m unittest discover -s tests -v` → exits 0, all tests pass, including the 16 merge-when-green tests (6 new) → exit 0, all pass
+- Phase 1: `python3 -m unittest discover -s tests -v` → exits 0, all tests pass; the new file runs 13 tests (Ran 13, OK) and the existing merge-when-green tests pass → exit 0
 - Phase 1: `./scripts/check.sh` → exits 0 → exit 0 (py_compile, sh -n, unittest tests/)
 - Phase 1: the diff command on a fixture where only `package.json` changed prints `package.json`; on a docs-only fixture it prints `docs/a.md`, which the matcher rejects; on a nested `packages/app/package.json` it prints that path → observed as stated (test_merge_when_green_rnd_lockfile.py, DiffCommandOnFixtures)
 - Phase 1: a fixture that adds a dependency to `package.json` with an unchanged `pnpm-lock.yaml` → `pnpm install --frozen-lockfile --ignore-scripts` exits 1 with `ERR_PNPM_OUTDATED_LOCKFILE` ("1 dependencies were added") → exit 1
