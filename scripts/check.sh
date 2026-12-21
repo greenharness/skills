@@ -43,7 +43,7 @@ done
 # The source tree also runs the Python tests CI runs; a release has no tests.
 if [ "$#" -eq 0 ]; then
     command -v python3 >/dev/null 2>&1 || { echo "check: python3 is missing" >&2; exit 2; }
-    echo "check: py_compile sweep.py"
+    echo "check: compile sweep.py"
     # compile() in memory: py_compile would write a __pycache__ into the checkout.
     python3 -B -c 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")' \
         "$root/parts/workflow/skills/worktree-sweep/sweep.py" || rc=1
