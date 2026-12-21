@@ -113,6 +113,7 @@ caught here.
 ## Implementation review
 - Round 1 (F4b, `implementation-review` opus): rework (blocking: single-letter names; missing fake-manager and lockfile tests; hand-built diff command; skill text gap on `go mod verify` and the catch-all non-zero arm). `code-review-language` sonnet: approve-with-changes. All fixed in `09c2a6e`.
 - Delta (interdiff from `b2ec39b`): both approve-with-changes, fixed in `09c2a6e`; confirming delta: both approve, every finding resolved.
+- CI (PR #130, `check (ubuntu-24.04)` red): the test clones had no git identity on the Linux runner, so the fixture commit exited 128. Fixed in `694a36a` (identity set on the clone); its Delta approved, the cause resolved, all candidates fine.
 - Carried, not fixed: the one-way pattern check (a pattern added to the text but not to `PATTERNS` goes untested); the pnpm test runs only where pnpm is installed (it skips otherwise); `*-lock.*` also matches `foo-lock.txt`.
 - Tokens and wall time: not recorded in the plan; the review ledger holds them (`greenbelay plan-review stats`).
 
