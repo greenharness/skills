@@ -3,10 +3,15 @@
 f206: two green rnd PRs that each touched package.json merged cleanly with git
 and broke main's frozen install. The R&D Install check runs the frozen install
 on the recorded head before the merge, and the merge pins that head.
-Wording is pinned, and the extracted commands run on fixtures.
+
+The commands are extracted from the skill text, so a drift in the text fails
+here. Wording is pinned; the commands run on git and pnpm fixtures.
 """
+import fnmatch
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -14,25 +19,49 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEXT = (ROOT / "parts/gate/skills/merge-when-green/SKILL.md").read_text(encoding="utf-8")
-INSTALL = TEXT[TEXT.index("- **Install check**"):TEXT.index("- **Merge** as in step 4")]
-MERGE = TEXT[TEXT.index("- **Merge** as in step 4"):]
+
+
+def section(start, end=None):
+    if start not in TEXT:
+        raise AssertionError(f"anchor missing: {start!r}")
+    i = TEXT.index(start)
+    if end is None:
+        return TEXT[i:]
+    if end not in TEXT[i:]:
+        raise AssertionError(f"anchor missing: {end!r}")
+    return TEXT[i:TEXT.index(end, i)]
+
+
+INSTALL = section("- **Install check**", "- **Merge** as in step 4")
+MERGE = section("- **Merge** as in step 4")
 
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 ENV["GIT_CONFIG_GLOBAL"] = "/dev/null"
 
+# The basename patterns the step names; the matcher below applies the same list.
+PATTERNS = ["package.json", "*.lock", "*-lock.*", "go.mod", "go.sum", "Cargo.toml",
+            "pyproject.toml", "pnpm-workspace.yaml", "go.work", "bun.lockb"]
+
 
 def git(cwd, *a):
     return subprocess.run(["git", "-C", str(cwd), *a], check=True, capture_output=True,
-                          text=True, env=ENV, timeout=30).stdout.strip()
+                          text=True, env=ENV, timeout=60).stdout.strip()
+
+
+def triggers(names):
+    """The step's basename rule: a changed path that matches a pattern triggers."""
+    return [n for n in names if any(fnmatch.fnmatch(Path(n).name, p) for p in PATTERNS)]
 
 
 class Wording(unittest.TestCase):
-    def test_install_check_pins_the_order_and_the_head(self):
+    def test_install_check_pins_commands_and_order(self):
         for s in ("Record `<head-sha>`", "lifecycle scripts off", "pnpm install --frozen-lockfile --ignore-scripts",
                   "npm ci --ignore-scripts", "uv sync --locked", "cargo fetch --locked",
-                  "go list -mod=readonly ./...", "timeout 600", "install not verified",
-                  "is not reported as a lockfile fault", "skipped: no lockfile",
-                  "lockfile check: <manager> rc=<n>", "git status --short --untracked-files=no"):
+                  "go mod verify` then `go list -mod=readonly ./...`", "timeout 600",
+                  "install not verified", "is not reported as a lockfile fault", "skipped: no lockfile",
+                  "lockfile check: <manager> rc=<n>", "git status --short --untracked-files=no",
+                  "Any other non-zero exit: do not merge, and report the install's last error line",
+                  "missing manager"):
             self.assertIn(s, INSTALL, s)
 
     def test_yarn_berry_only(self):
@@ -44,71 +73,125 @@ class Wording(unittest.TestCase):
                   "`[tool.uv.workspace]`", "`go.work`", "`[workspace]` in the root `Cargo.toml`"):
             self.assertIn(m, INSTALL, m)
 
-    def test_merge_is_pinned_and_follows_the_install(self):
+    def test_merge_is_pinned_after_the_install(self):
         first = MERGE.splitlines()[0]
-        # the existing base-current test pins this prefix
-        self.assertIn("step 1d, read again", first)
+        self.assertIn("step 1d, read again", first)  # the base-current test pins this prefix
         self.assertIn("the install check (when it applies) has passed", first)
         self.assertIn("`headRefOid` again: it must equal `<head-sha>`", MERGE)
         self.assertIn("--match-head-commit <head-sha>", MERGE)
-        self.assertIn("do not merge", MERGE)
+        self.assertIn("If that condition is unavailable or rejected, do not merge", MERGE)
 
     def test_order_install_before_merge(self):
         self.assertLess(TEXT.index("- **Install check**"), TEXT.index("- **Merge** as in step 4"))
 
 
-def make_repo(d):
+def make_repo(d, workspace=False):
     up, wt = d / "up", d / "wt"
     up.mkdir()
     git(up, "init", "-q", "-b", "main")
     for k, v in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false"),
                  ("core.hooksPath", "/dev/null")):
         git(up, "config", k, v)
-    for path, body in {"package.json": "{}\n", "pnpm-lock.yaml": "lock 1\n",
-                       "docs/a.md": "a\n", "packages/app/package.json": "{}\n"}.items():
+    files = {"package.json": "{}\n", "pnpm-lock.yaml": "lock 1\n", "docs/a.md": "a\n",
+             "packages/app/package.json": "{}\n"}
+    if workspace:
+        files["pnpm-workspace.yaml"] = "packages:\n  - packages/*\n"
+    for path, body in files.items():
         (up / path).parent.mkdir(parents=True, exist_ok=True)
         (up / path).write_text(body)
     git(up, "add", "-A")
     git(up, "commit", "-q", "-m", "base")
-    subprocess.run(["git", "clone", "-q", str(up), str(wt)], check=True, env=ENV, timeout=30)
+    subprocess.run(["git", "clone", "-q", str(up), str(wt)], check=True, env=ENV, timeout=60)
     git(wt, "checkout", "-q", "-b", "pr")
     return up, wt
 
 
-class DiffCommandOnFixtures(unittest.TestCase):
-    """The extracted diff command, run on each kind of change."""
+def change_and_list(wt, edit):
+    """Commit `edit` on the PR branch and return the extracted diff command's paths."""
+    edit(wt)
+    git(wt, "add", "-A")
+    git(wt, "commit", "-q", "-m", "change")
+    head = git(wt, "rev-parse", "HEAD")
+    git(wt, "fetch", "-q", "origin", "main")  # the step's fetch, first
+    m = re.search(r"`(git -C <worktree> diff --name-only origin/<base>\.\.\.<head-sha>)`", INSTALL)
+    if m is None:
+        raise AssertionError("diff command not found in the Install check")
+    cmd = m.group(1).replace("<worktree>", shlex.quote(str(wt))).replace("<base>", "main") \
+        .replace("<head-sha>", head)
+    out = subprocess.run(cmd, shell=True, capture_output=True, text=True, env=ENV, timeout=60)
+    if out.returncode != 0:
+        raise AssertionError(f"diff command failed: {out.stderr}")
+    return out.stdout.split()
 
-    def diff_names(self, change):
+
+class DiffFixtures(unittest.TestCase):
+    def test_manifest_change_triggers(self):
         with tempfile.TemporaryDirectory() as d:
-            up, wt = make_repo(Path(d))
-            change(wt)
-            git(wt, "add", "-A")
-            git(wt, "commit", "-q", "-m", "change")
-            head = git(wt, "rev-parse", "HEAD")
-            cmd = "git -C {wt} diff --name-only origin/main...{head}".format(wt=wt, head=head)
-            # the fetch the step runs first, against the fixture origin
-            git(wt, "fetch", "-q", "origin", "main")
-            return subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                                  env=ENV, timeout=30).stdout.split()
+            _, wt = make_repo(Path(d))
+            names = change_and_list(wt, lambda w: (w / "package.json").write_text('{"a":1}\n'))
+            self.assertEqual(triggers(names), ["package.json"])
 
-    def test_manifest_change_is_a_trigger(self):
-        names = self.diff_names(lambda wt: (wt / "package.json").write_text('{"a":1}\n'))
-        self.assertEqual(names, ["package.json"])
+    def test_docs_only_does_not_trigger(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, wt = make_repo(Path(d))
+            names = change_and_list(wt, lambda w: (w / "docs/a.md").write_text("b\n"))
+            self.assertEqual(names, ["docs/a.md"])
+            self.assertEqual(triggers(names), [])
 
-    def test_docs_only_is_not_a_trigger(self):
-        names = self.diff_names(lambda wt: (wt / "docs/a.md").write_text("b\n"))
-        self.assertEqual(names, ["docs/a.md"])
+    def test_nested_manifest_is_matched_by_basename(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, wt = make_repo(Path(d))
+            names = change_and_list(wt, lambda w: (w / "packages/app/package.json").write_text('{"b":1}\n'))
+            self.assertEqual(triggers(names), ["packages/app/package.json"])
 
-    def test_nested_manifest_is_listed_for_the_marker_check(self):
-        names = self.diff_names(lambda wt: (wt / "packages/app/package.json").write_text('{"b":1}\n'))
-        self.assertEqual(names, ["packages/app/package.json"])
+
+class InstallFailsOnStaleLockfile(unittest.TestCase):
+    """The extracted install, run for real on a stale pnpm fixture, exits non-zero."""
+
+    @unittest.skipUnless(shutil.which("pnpm"), "pnpm not installed")
+    def test_pnpm_frozen_install_rejects_a_stale_root_lockfile_after_a_nested_change(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "packages/app").mkdir(parents=True)
+            (root / "pnpm-workspace.yaml").write_text("packages:\n  - packages/*\n")
+            (root / "package.json").write_text('{"name":"r","version":"1.0.0","private":true}\n')
+            (root / "packages/app/package.json").write_text('{"name":"app","version":"1.0.0"}\n')
+            subprocess.run(["pnpm", "install", "--lockfile-only", "--ignore-scripts"], cwd=root,
+                           capture_output=True, timeout=120, check=True)
+            # the nested member gains a dependency; the root lockfile is unchanged
+            (root / "packages/app/package.json").write_text(
+                '{"name":"app","version":"1.0.0","dependencies":{"is-number":"7.0.0"}}\n')
+            # the extracted install command for pnpm, run at the root
+            m = re.search(r"`(pnpm install --frozen-lockfile --ignore-scripts)`", INSTALL)
+            self.assertIsNotNone(m, "pnpm install command not in the Install check")
+            rc = subprocess.run(m.group(1), shell=True, cwd=root, capture_output=True,
+                                text=True, timeout=120).returncode
+            self.assertNotEqual(rc, 0)
+
+
+class InstallExitPropagates(unittest.TestCase):
+    """The extracted install command, against a fake pnpm that exits 1, returns 1."""
+
+    def test_fake_manager_exit_status_reaches_the_caller(self):
+        m = re.search(r"`(pnpm install --frozen-lockfile --ignore-scripts)`", INSTALL)
+        self.assertIsNotNone(m, "pnpm install command not in the Install check")
+        with tempfile.TemporaryDirectory() as d:
+            bindir = Path(d) / "bin"
+            bindir.mkdir()
+            fake = bindir / "pnpm"
+            fake.write_text("#!/bin/sh\necho 'ERR_PNPM_OUTDATED_LOCKFILE' >&2\nexit 1\n")
+            fake.chmod(0o755)
+            env = dict(ENV, PATH=f"{bindir}:{ENV['PATH']}")
+            rc = subprocess.run(m.group(1), shell=True, cwd=d, env=env, capture_output=True,
+                                text=True, timeout=60).returncode
+            self.assertEqual(rc, 1)
+        self.assertIn("Any other non-zero exit: do not merge", INSTALL)
 
 
 class MergeCommandPinsTheHead(unittest.TestCase):
     """The extracted merge command against a fake gh that reads --match-head-commit."""
 
     FAKE_GH = """#!/bin/sh
-# fake gh: merge refuses when --match-head-commit differs from the current head
 want=""; prev=""
 for a in "$@"; do
   if [ "$prev" = "--match-head-commit" ]; then want="$a"; fi
@@ -120,9 +203,9 @@ echo "head moved" >&2; exit 1
 """
 
     def merge_cmd(self, head):
-        m = re.search(r"`gh pr merge [^`]*--match-head-commit <head-sha>`", MERGE)
+        m = re.search(r"`(gh pr merge [^`]*--match-head-commit <head-sha>)`", MERGE)
         self.assertIsNotNone(m, "merge command is extracted from the text")
-        return m.group(0).strip("`").replace("<head-sha>", head).replace("<n>", "7").replace("<owner>/<repo>", "o/r")
+        return m.group(1).replace("<head-sha>", head).replace("<n>", "7").replace("<owner>/<repo>", "o/r")
 
     def run_with(self, head, current):
         with tempfile.TemporaryDirectory() as d:
@@ -133,7 +216,7 @@ echo "head moved" >&2; exit 1
             gh.chmod(0o755)
             env = dict(ENV, PATH=f"{bindir}:{ENV['PATH']}", FAKE_HEAD=current)
             return subprocess.run(self.merge_cmd(head), shell=True, capture_output=True,
-                                  text=True, env=env, timeout=30).returncode
+                                  text=True, env=env, timeout=60).returncode
 
     def test_unchanged_head_merges(self):
         self.assertEqual(self.run_with("a" * 40, "a" * 40), 0)
