@@ -37,20 +37,21 @@ MERGE = section("- **Merge** as in step 4")
 
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 ENV["GIT_CONFIG_GLOBAL"] = "/dev/null"
+PNPM_ENV = dict(ENV, CI="true")
 
 # The basename patterns the step names; the matcher below applies the same list.
 PATTERNS = ["package.json", "*.lock", "*-lock.*", "go.mod", "go.sum", "Cargo.toml",
             "pyproject.toml", "pnpm-workspace.yaml", "go.work", "bun.lockb"]
 
 
-def git(cwd, *a):
-    return subprocess.run(["git", "-C", str(cwd), *a], check=True, capture_output=True,
+def git(cwd, *git_args):
+    return subprocess.run(["git", "-C", str(cwd), *git_args], check=True, capture_output=True,
                           text=True, env=ENV, timeout=60).stdout.strip()
 
 
 def triggers(names):
     """The step's basename rule: a changed path that matches a pattern triggers."""
-    return [n for n in names if any(fnmatch.fnmatch(Path(n).name, p) for p in PATTERNS)]
+    return [n for n in names if any(fnmatch.fnmatchcase(Path(n).name, p) for p in PATTERNS)]
 
 
 class Wording(unittest.TestCase):
@@ -63,6 +64,10 @@ class Wording(unittest.TestCase):
                   "Any other non-zero exit: do not merge, and report the install's last error line",
                   "missing manager"):
             self.assertIn(s, INSTALL, s)
+
+    def test_every_basename_pattern_is_named_in_the_step(self):
+        for p in PATTERNS:
+            self.assertIn(f"`{p}`", INSTALL, p)
 
     def test_yarn_berry_only(self):
         self.assertIn("Yarn Berry only", INSTALL)
@@ -85,8 +90,8 @@ class Wording(unittest.TestCase):
         self.assertLess(TEXT.index("- **Install check**"), TEXT.index("- **Merge** as in step 4"))
 
 
-def make_repo(d, workspace=False):
-    up, wt = d / "up", d / "wt"
+def make_repo(scratch_dir):
+    up, wt = scratch_dir / "up", scratch_dir / "wt"
     up.mkdir()
     git(up, "init", "-q", "-b", "main")
     for k, v in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false"),
@@ -94,8 +99,6 @@ def make_repo(d, workspace=False):
         git(up, "config", k, v)
     files = {"package.json": "{}\n", "pnpm-lock.yaml": "lock 1\n", "docs/a.md": "a\n",
              "packages/app/package.json": "{}\n"}
-    if workspace:
-        files["pnpm-workspace.yaml"] = "packages:\n  - packages/*\n"
     for path, body in files.items():
         (up / path).parent.mkdir(parents=True, exist_ok=True)
         (up / path).write_text(body)
@@ -126,21 +129,27 @@ def change_and_list(wt, edit):
 
 class DiffFixtures(unittest.TestCase):
     def test_manifest_change_triggers(self):
-        with tempfile.TemporaryDirectory() as d:
-            _, wt = make_repo(Path(d))
+        with tempfile.TemporaryDirectory() as scratch:
+            _, wt = make_repo(Path(scratch))
             names = change_and_list(wt, lambda w: (w / "package.json").write_text('{"a":1}\n'))
             self.assertEqual(triggers(names), ["package.json"])
 
     def test_docs_only_does_not_trigger(self):
-        with tempfile.TemporaryDirectory() as d:
-            _, wt = make_repo(Path(d))
+        with tempfile.TemporaryDirectory() as scratch:
+            _, wt = make_repo(Path(scratch))
             names = change_and_list(wt, lambda w: (w / "docs/a.md").write_text("b\n"))
             self.assertEqual(names, ["docs/a.md"])
             self.assertEqual(triggers(names), [])
 
+    def test_lockfile_change_triggers(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            _, wt = make_repo(Path(scratch))
+            names = change_and_list(wt, lambda w: (w / "pnpm-lock.yaml").write_text("lock 2\n"))
+            self.assertEqual(triggers(names), ["pnpm-lock.yaml"])
+
     def test_nested_manifest_is_matched_by_basename(self):
-        with tempfile.TemporaryDirectory() as d:
-            _, wt = make_repo(Path(d))
+        with tempfile.TemporaryDirectory() as scratch:
+            _, wt = make_repo(Path(scratch))
             names = change_and_list(wt, lambda w: (w / "packages/app/package.json").write_text('{"b":1}\n'))
             self.assertEqual(triggers(names), ["packages/app/package.json"])
 
@@ -150,14 +159,14 @@ class InstallFailsOnStaleLockfile(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("pnpm"), "pnpm not installed")
     def test_pnpm_frozen_install_rejects_a_stale_root_lockfile_after_a_nested_change(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
             (root / "packages/app").mkdir(parents=True)
             (root / "pnpm-workspace.yaml").write_text("packages:\n  - packages/*\n")
             (root / "package.json").write_text('{"name":"r","version":"1.0.0","private":true}\n')
             (root / "packages/app/package.json").write_text('{"name":"app","version":"1.0.0"}\n')
             subprocess.run(["pnpm", "install", "--lockfile-only", "--ignore-scripts"], cwd=root,
-                           capture_output=True, timeout=120, check=True)
+                           capture_output=True, env=PNPM_ENV, timeout=120, check=True)
             # the nested member gains a dependency; the root lockfile is unchanged
             (root / "packages/app/package.json").write_text(
                 '{"name":"app","version":"1.0.0","dependencies":{"is-number":"7.0.0"}}\n')
@@ -165,7 +174,7 @@ class InstallFailsOnStaleLockfile(unittest.TestCase):
             m = re.search(r"`(pnpm install --frozen-lockfile --ignore-scripts)`", INSTALL)
             self.assertIsNotNone(m, "pnpm install command not in the Install check")
             rc = subprocess.run(m.group(1), shell=True, cwd=root, capture_output=True,
-                                text=True, timeout=120).returncode
+                                text=True, env=PNPM_ENV, timeout=120).returncode
             self.assertNotEqual(rc, 0)
 
 
@@ -175,14 +184,14 @@ class InstallExitPropagates(unittest.TestCase):
     def test_fake_manager_exit_status_reaches_the_caller(self):
         m = re.search(r"`(pnpm install --frozen-lockfile --ignore-scripts)`", INSTALL)
         self.assertIsNotNone(m, "pnpm install command not in the Install check")
-        with tempfile.TemporaryDirectory() as d:
-            bindir = Path(d) / "bin"
+        with tempfile.TemporaryDirectory() as scratch:
+            bindir = Path(scratch) / "bin"
             bindir.mkdir()
             fake = bindir / "pnpm"
             fake.write_text("#!/bin/sh\necho 'ERR_PNPM_OUTDATED_LOCKFILE' >&2\nexit 1\n")
             fake.chmod(0o755)
-            env = dict(ENV, PATH=f"{bindir}:{ENV['PATH']}")
-            rc = subprocess.run(m.group(1), shell=True, cwd=d, env=env, capture_output=True,
+            env = dict(ENV, PATH=f"{bindir}:{ENV.get('PATH', os.defpath)}")
+            rc = subprocess.run(m.group(1), shell=True, cwd=scratch, env=env, capture_output=True,
                                 text=True, timeout=60).returncode
             self.assertEqual(rc, 1)
         self.assertIn("Any other non-zero exit: do not merge", INSTALL)
@@ -208,13 +217,13 @@ echo "head moved" >&2; exit 1
         return m.group(1).replace("<head-sha>", head).replace("<n>", "7").replace("<owner>/<repo>", "o/r")
 
     def run_with(self, head, current):
-        with tempfile.TemporaryDirectory() as d:
-            bindir = Path(d) / "bin"
+        with tempfile.TemporaryDirectory() as scratch:
+            bindir = Path(scratch) / "bin"
             bindir.mkdir()
             gh = bindir / "gh"
             gh.write_text(self.FAKE_GH)
             gh.chmod(0o755)
-            env = dict(ENV, PATH=f"{bindir}:{ENV['PATH']}", FAKE_HEAD=current)
+            env = dict(ENV, PATH=f"{bindir}:{ENV.get('PATH', os.defpath)}", FAKE_HEAD=current)
             return subprocess.run(self.merge_cmd(head), shell=True, capture_output=True,
                                   text=True, env=env, timeout=60).returncode
 

@@ -90,10 +90,10 @@ caught here.
 
 ## Verification
 
-- Phase 1: `python3 -m unittest discover -s tests -v` → exits 0, all tests pass; the new file runs 13 tests (Ran 13, OK) and the existing merge-when-green tests pass → exit 0
+- Phase 1: `python3 -m unittest discover -s tests -v` → exits 0, all tests pass; the new file runs 15 tests (Ran 15, OK; the pnpm test is skipped on a machine without pnpm) and the existing merge-when-green tests pass → exit 0
 - Phase 1: `./scripts/check.sh` → exits 0 → exit 0 (py_compile, sh -n, unittest tests/)
-- Phase 1: the diff command on a fixture where only `package.json` changed prints `package.json`; on a docs-only fixture it prints `docs/a.md`, which the matcher rejects; on a nested `packages/app/package.json` it prints that path → observed as stated (test_merge_when_green_rnd_lockfile.py, DiffCommandOnFixtures)
-- Phase 1: a fixture that adds a dependency to `package.json` with an unchanged `pnpm-lock.yaml` → `pnpm install --frozen-lockfile --ignore-scripts` exits 1 with `ERR_PNPM_OUTDATED_LOCKFILE` ("1 dependencies were added") → exit 1
+- Phase 1: the diff command on a fixture where only `package.json` changed prints `package.json`; on a docs-only fixture it prints `docs/a.md`, which the matcher rejects; on a nested `packages/app/package.json` it prints that path → observed as stated (test_merge_when_green_rnd_lockfile.py, DiffFixtures; a lockfile change prints `pnpm-lock.yaml`, which triggers)
+- Phase 1: a fixture that adds a dependency to a nested workspace member, `packages/app/package.json`, with an unchanged root `pnpm-lock.yaml` → `pnpm install --frozen-lockfile --ignore-scripts` run at the root exits non-zero (test_pnpm_frozen_install_rejects_a_stale_root_lockfile_after_a_nested_change; a plain-project fixture run by hand exited 1 with `ERR_PNPM_OUTDATED_LOCKFILE`) → non-zero
 - Phase 1: `gh help pr merge` lists `--match-head-commit SHA` → listed
 - Phase 1: the new test fails on the pre-change SKILL.md text (the install-check anchor is missing, the import raises) → exit 1 against the base text
 - "Tests pass" is not a check on its own: the test fails on the pre-change text, as above.
