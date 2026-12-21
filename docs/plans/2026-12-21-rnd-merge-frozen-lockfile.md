@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f317-skills-merge-when-green-rnd-base-race
 repos: [skills]
 adrs: []
@@ -110,6 +110,12 @@ caught here.
   growth rule; the lockfile commands and the failure-case test are what the
   plan is for.
 
+## Implementation review
+- Round 1 (F4b, `implementation-review` opus): rework (blocking: single-letter names; missing fake-manager and lockfile tests; hand-built diff command; skill text gap on `go mod verify` and the catch-all non-zero arm). `code-review-language` sonnet: approve-with-changes. All fixed in `09c2a6e`.
+- Delta (interdiff from `b2ec39b`): both approve-with-changes, fixed in `09c2a6e`; confirming delta: both approve, every finding resolved.
+- Carried, not fixed: the one-way pattern check (a pattern added to the text but not to `PATTERNS` goes untested); the pnpm test runs only where pnpm is installed (it skips otherwise); `*-lock.*` also matches `foo-lock.txt`.
+- Tokens and wall time: not recorded in the plan; the review ledger holds them (`greenbelay plan-review stats`).
+
 ## Outcome
 
 ## Full reviews (reference)
@@ -120,3 +126,7 @@ caught here.
 - Verdicts and tokens are in the review ledger (`greenbelay plan-review stats`).
 
 <!-- panel: repos=skills reviewers=plan-review-backend,plan-review-language,codex body-sha=0fc7de455703 -->
+
+What shipped: merge-when-green's R&D branch runs a frozen install on the recorded head when a PR touches a manifest or lockfile (`Install check`), then rereads step 1d, then merges with `--match-head-commit` pinned to that head. The test file runs 15 tests (13 at the first run, 2 added by the Delta). `./scripts/check.sh` exits 0; the full suite passes 293 tests.
+
+Not observed: a real `rnd` PR merged under the new step; a pnpm run on a CI runner (the pnpm tests skip where pnpm is absent). The next `rnd` PR that touches `package.json` is the first real check: its `lockfile check:` line will show whether the install ran.
