@@ -33,4 +33,6 @@ open at most one pair for what numbers cannot show, never a probe.
 
 ## Result
 
-Pending the PR.
+- `python3 -B -m unittest tests.test_worktree_task_measure_first` → expected
+  3 tests OK → observed `Ran 3 tests`, `OK`.
+- `sh scripts/check.sh` → expected exit 0 → observed exit 0, 26 checks passed.
