@@ -82,7 +82,7 @@ resets them. The 10 only stops an endless loop: each round costs one CI run.
 
 ## Phases
 
-- [ ] Phase 1 — split counted and clean rounds in step 1d of `parts/gate/skills/merge-when-green/SKILL.md`, and pin both bounds, the counted and clean definitions, the `WAIT` line and the `HELD wait:` report in `tests/test_merge_when_green_base_current.py`, replacing the old "At most 3 rounds" pin and asserting that "At most 3 rounds, then" is gone
+- [x] Phase 1 — split counted and clean rounds in step 1d of `parts/gate/skills/merge-when-green/SKILL.md`, and pin both bounds, the counted and clean definitions, the `WAIT` line and the `HELD wait:` report in `tests/test_merge_when_green_base_current.py`, replacing the old "At most 3 rounds" pin and asserting that "At most 3 rounds, then" is gone
 
 ## Decision log
 
@@ -96,5 +96,12 @@ resets them. The 10 only stops an endless loop: each round costs one CI run.
 2. Input: the same command against the new SKILL.md. Expected: all pass.
 3. Input: `scripts/check.sh`. Expected: exit 0.
 4. Input: a fresh read-only agent given only the new step 1d and two cases: (a) four clean rounds, base moved again; (b) three rounds, each with a conflict; (c) ten clean rounds, base moved again; (d) two conflict rounds, one clean round, then a red check. Expected: (a) rebase again, no hand-over; (b) hand to the person; (c) the `WAIT:` line and the rerun command, no hand-over; (d) hand to the person.
+
+## Results
+
+1. Old SKILL.md: `test_only_a_round_with_a_problem_counts` failed, the 3 others passed.
+2. New SKILL.md: 4 tests OK.
+3. `scripts/check.sh`: exit 0, 297 tests OK, run before the hand-over sentence was reworded; the 4 tests of this file passed again after it.
+4. Cold read, first pass: (a) rebase again, (b) hand over, (c) the `WAIT:` line, and `HELD wait:` for a ticket session, (e) merge, as expected; (d) was wrong, since "at most 3" read as leaving a third fix. Reworded to "the third counted round hands the PR to the person"; second pass: (b) and (d) hand over, two counted rounds go round again.
 
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=4b04efb6825d -->
