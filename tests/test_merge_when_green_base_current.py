@@ -22,10 +22,28 @@ def git(cwd, *a):
 class BaseCurrent(unittest.TestCase):
     def test_text_pins(self):
         for s in ("merge-base --is-ancestor origin/<base> <head-sha>", "baseRefName,headRefOid",
-                  "Never `gh pr update-branch`", "At most 3 rounds", "amont land",
+                  "Never `gh pr update-branch`", "amont land",
                   "re-check the review on the new head", "Any other rc", "never merge", "fetch-failed", "Do not merge", "Rebase the branch onto `origin/<base>`",
                   "a base that moves during its poll is not caught"):
             self.assertIn(s, STEP, s)
+
+    def test_only_a_round_with_a_problem_counts(self):
+        for s in ("Otherwise a round **counts** when its rebase conflicted, a push gate or a check on the new head went red, or the review re-check found a problem",
+                  "the third counted round hands the PR to the person",
+                  "**clean** when the rebase had no conflict, the push landed, every check on the new head is green and the review still holds, yet step 1d reads `rc=1` again",
+                  "It does not count",
+                  "all green, with the review still holding, and reads `rc=0` goes on to the merge, whatever the counts say",
+                  "one that decides green in the PR's mode",
+                  "`/merge-when-green <n>`",
+                  "never retried as a clean round",
+                  "going back to step 1 never resets them",
+                  "After 10 clean rounds",
+                  "`WAIT: <base> keeps moving, #<n> is green on <short sha>`",
+                  "`HELD wait: <that line>`",
+                  "never a hand-over"):
+            with self.subTest(pin=s):
+                self.assertIn(s, STEP)
+        self.assertNotIn("At most 3 rounds", STEP)
 
     def test_rechecked_before_the_merge(self):
         step3 = TEXT[TEXT.index("3. **Read the result BEFORE"):TEXT.index("4. **If all required")]
