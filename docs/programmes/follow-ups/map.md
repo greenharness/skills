@@ -70,6 +70,9 @@ still raise a traceback, ready. The provisional threshold of 30 is not filed.
 - Filed 2026-12-22 from homelab t188:
   [t23](t23-merge-when-green-three-round-cap.md), the 3-round rebase cap when
   the base moves during CI, ready.
+- Filed 2026-12-22 from homelab PR #2426:
+  [t24](t24-forgejo-status-list-drops-rows.md), a finished Forgejo check read as
+  pending, ready.
 - Nothing is in Not yet specified or Out of scope.
 
 ## Not yet specified
