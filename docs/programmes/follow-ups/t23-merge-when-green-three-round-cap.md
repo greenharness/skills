@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -32,3 +32,22 @@ merging a head that does not contain its base?
 A merged change to step 1d with its test, or a recorded reason to keep the
 bound at 3. Either way a green PR whose base only moved ends with a wait that
 is retried, not with a hand-over to the person.
+
+## Resolution
+
+gist: only a rebase round that hit a conflict, a red gate or check, or a review finding counts toward the 3; a base that only moved ends in a retried wait.
+
+`merge-when-green` step 1d keeps two counts for the whole run. The third
+counted round (a conflict, a red push gate or check, or a review finding)
+hands the PR to the person. A clean round, where only the base moved, does not
+count: the skill rebases again. After 10 clean rounds it stops with
+`WAIT: <base> keeps moving, …`, which a ticket session reports as
+`HELD wait: …`, the form relais retries by itself. A head that does not
+contain its base is still never merged.
+
+Not taken: a bound by elapsed time (a slow CI would use it up with no problem
+found), and merging one repository's ready PRs in turn (it needs a lock shared
+by sessions and machines).
+
+Plan: [clean rebase rounds are not counted](../../plans/2026-12-22-clean-rebase-rounds-not-counted.md).
+decided-by: agent (ADR-0080)
