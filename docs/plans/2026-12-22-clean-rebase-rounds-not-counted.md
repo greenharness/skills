@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t23-merge-when-green-three-round-cap
 repos: [skills]
 adrs: []
@@ -12,7 +12,7 @@ plan-id: p-01MAFPZ64BJVWYVHRFV1N0QMWK
 
 👉 **Decide:** none — approve if a rebase round where only the base moved should not count toward the hand-over.
 📍 skills · 1 phase · next: Phase 1. Panel: backend, lang:python (sonnet). codex: not installed.
-**Changed by review:** clean defined positively; counts survive the return to step 1; report is `HELD wait:`, which the drive retries.
+**Changed by review:** clean defined positively; counts survive the return to step 1; report is `HELD wait:`, which the drive judges and relaunches.
 **Verdicts:** 2 approve-with-changes; 1 carried; words 563 → 693 (×1.23); remove 0, merge 0.
 📄 Full reviews: [reviews](2026-12-22-clean-rebase-rounds-not-counted.reviews.md)
 
@@ -89,6 +89,10 @@ resets them. The 10 only stops an endless loop: each round costs one CI run.
 - 2026-12-22 — count only rounds with a conflict or a red gate or check,
   because those are the rounds where a person can help.
   decided-by: agent (ADR-0080)
+- 2026-12-22 — a round that ends all green on the current base merges whatever
+  the counts say, a third counted round included, because nothing is left for
+  a person to fix. Added at the implementation review; it narrows Behaviour's
+  "at most 3 counted rounds". decided-by: agent (ADR-0080)
 
 ## Verification
 
@@ -101,7 +105,13 @@ resets them. The 10 only stops an endless loop: each round costs one CI run.
 
 1. Old SKILL.md: `test_only_a_round_with_a_problem_counts` failed, the 3 others passed.
 2. New SKILL.md: 4 tests OK.
-3. `scripts/check.sh`: exit 0, 297 tests OK, run before the hand-over sentence was reworded; the 4 tests of this file passed again after it.
-4. Cold read, first pass: (a) rebase again, (b) hand over, (c) the `WAIT:` line, and `HELD wait:` for a ticket session, (e) merge, as expected; (d) was wrong, since "at most 3" read as leaving a third fix. Reworded to "the third counted round hands the PR to the person"; second pass: (b) and (d) hand over, two counted rounds go round again.
+3. `scripts/check.sh`: exit 0, 297 tests OK, on the first draft of the text. On the final text its parts ran separately, the host being overloaded: scan, compile and `sh -n` exit 0, every test module OK, 297 tests.
+4. Cold read, three passes. First: (d) was wrong, since "at most 3" read as leaving a third fix; reworded to "the third counted round hands the PR to the person". Last, on the final text: (a) rebase again; (b) and (d) hand over; (c) the `WAIT:` line with `/merge-when-green 7`, and `HELD wait:` for a ticket session; (e) merge; a third conflict round that ends green on the current base merges.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes, Delta approve-with-changes; 4 fixed, the 2 of the Delta fixed in this plan's text. 86k, 116 s.
+- backend (sonnet): approve-with-changes, Delta approve; 2 fixed. 65k, 64 s.
+- lang:python (sonnet): approve-with-changes, Delta approve; 1 fixed. 30k, 23 s.
 
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=4b04efb6825d -->
