@@ -67,6 +67,9 @@ still raise a traceback, ready. The provisional threshold of 30 is not filed.
   manual until `greengate.ship.forgejo-merge` has merged once;
   [t22](t22-social-planner-verify-probe-timeouts.md), probe timeouts in
   social-planner's launcher, ready.
+- Filed 2026-12-22 from homelab t188:
+  [t23](t23-merge-when-green-three-round-cap.md), the 3-round rebase cap when
+  the base moves during CI, ready.
 - Nothing is in Not yet specified or Out of scope.
 
 ## Not yet specified
