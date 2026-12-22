@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -35,3 +35,16 @@ It has no follow-ups map, so the ticket is filed here.
 
 A merged dotfiles change: the recipe reads every page of `/status`, one row
 per context, and says that without `page` it returns only the first 30.
+
+## Resolution
+
+gist: the `forgejo-recipes` recipe reads every page of `/status`, one row per context, and prints one verdict (dotfiles PR #83).
+
+Yes, use the combined endpoint, read whole. decided-by: agent (ADR-0080); reopen: set status = "open" in docs/programmes/follow-ups/t24-forgejo-status-list-drops-rows.md.
+
+- Cause, from the Forgejo 15.0.11 source: `/statuses` sorts by `created_unix DESC` with no tie breaker, so rows of the same second can move between pages. `/status` groups by context and orders by the highest `index`, which is unique. The loss itself did not reproduce on a SQLite forge (138 tied rows came back distinct).
+- The recipe prints `GREEN`, `PENDING`, `RED` or `UNREADABLE`. A context seen twice reads `PENDING`, since a check that reports between two page reads can hide another one.
+- The text says that without `page` and `limit` only 30 contexts come back, that a page holds at most 50, and that the roll-up `state` and `total_count` cover one page only: on a commit whose page 3 held a failure, the first page's roll-up read `success`.
+- Also fixed there: `$CURL` was a string that zsh does not split, so it is now a function; the merge call has its own 300 s limit, because a client that hangs up aborts the merge.
+- Verified against a throwaway Forgejo 15.0.11 with the published blocks. Not run against the real forge: its client certificate expired on 2026-12-22 (homelab t182).
+- Plan and reviews: dotfiles `docs/plans/2026-12-22-forgejo-checks-read-every-page.md`.
