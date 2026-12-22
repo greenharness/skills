@@ -212,7 +212,9 @@ below names one of them.
     the check again before the push: greenbelay's `push-browser-check` gate
     reads the report bound to the pushed tree, and an older one does not
     count. Read only its report: the screenshots stay out of
-    this session. Done when the report answers every question and every path
+    this session, and a debug probe (a shot taken to see what the page
+    does) is never read back: it is a `browser-check` question, asked with
+    named properties. Done when the report answers every question and every path
     it lists exists. Where a picked artboard exists (`handoff.prove-fidelity`),
     name in the brief the elements and properties to measure; compare the
     measured values to the artboard yourself, open one screenshot beside it
@@ -500,7 +502,10 @@ below names one of them.
      commit being pushed (3b reuses that line, so one commit's evidence sits
      in one directory; a commit after this step means running step 2 and 3b
      again),
-     outside the worktree.
+     outside the worktree. **Measure before reading:** run `cmp before.jpg
+     after.jpg` (or a `browser-check` with named properties) first, and open
+     at most one pair, only for what numbers cannot show on a picked
+     artboard. Never open a debug probe.
   3. **Write the guide** in that directory as `guide.md`, from
      [preview-guide-template.md](preview-guide-template.md). Fill every
      section:
