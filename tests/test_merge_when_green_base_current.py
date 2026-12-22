@@ -28,18 +28,21 @@ class BaseCurrent(unittest.TestCase):
             self.assertIn(s, STEP, s)
 
     def test_only_a_round_with_a_problem_counts(self):
-        for s in ("**counts** when its rebase conflicted, a push gate or a check on the new head went red, or the review re-check found a problem",
+        for s in ("Otherwise a round **counts** when its rebase conflicted, a push gate or a check on the new head went red, or the review re-check found a problem",
                   "the third counted round hands the PR to the person",
                   "**clean** when the rebase had no conflict, the push landed, every check on the new head is green and the review still holds, yet step 1d reads `rc=1` again",
                   "It does not count",
-                  "all green and reads `rc=0` goes on to the merge",
+                  "all green, with the review still holding, and reads `rc=0` goes on to the merge, whatever the counts say",
+                  "one that decides green in the PR's mode",
+                  "`/merge-when-green <n>`",
                   "never retried as a clean round",
                   "going back to step 1 never resets them",
                   "After 10 clean rounds",
                   "`WAIT: <base> keeps moving, #<n> is green on <short sha>`",
                   "`HELD wait: <that line>`",
                   "never a hand-over"):
-            self.assertIn(s, STEP, s)
+            with self.subTest(pin=s):
+                self.assertIn(s, STEP)
         self.assertNotIn("At most 3 rounds", STEP)
 
     def test_rechecked_before_the_merge(self):

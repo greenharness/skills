@@ -39,10 +39,11 @@ gist: only a rebase round that hit a conflict, a red gate or check, or a review 
 
 `merge-when-green` step 1d keeps two counts for the whole run. The third
 counted round (a conflict, a red push gate or check, or a review finding)
-hands the PR to the person. A clean round, where only the base moved, does not
+hands the PR to the person, unless it ends green on the current base, which
+merges. A clean round, where only the base moved, does not
 count: the skill rebases again. After 10 clean rounds it stops with
 `WAIT: <base> keeps moving, …`, which a ticket session reports as
-`HELD wait: …`, the form relais retries by itself. A head that does not
+`HELD wait: …`, the form the drive judges and relaunches. A head that does not
 contain its base is still never merged.
 
 Not taken: a bound by elapsed time (a slow CI would use it up with no problem
