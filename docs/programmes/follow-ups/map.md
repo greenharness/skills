@@ -37,17 +37,23 @@ finding; a base that only moved is retried, and 10 such rounds end in
 the release and the installed-copy refresh, ready. No plan named a release,
 so it is a ticket, not a fold step.
 
+2026-12-22, fold of t24 (skills PR #137, merged): t24 closed. The
+`forgejo-recipes` poll reads every page of `/status` (dotfiles PR #83).
+Filed from its leftovers: [t26](t26-forgejo-poll-recipe-real-forge-check.md),
+the poll against a real homelab PR, waiting on homelab t182's certificate
+renewal; [t27](t27-greengate-forgejo-merge-time-limit.md), greengate's merge
+time limit, decided at 300 s (decided-by: agent, ADR-0080), ready;
+[t28](t28-worktree-sweep-after-t24.md), the worktree sweep whose claim check
+timed out (greengate f93 has the cause), ready; and
+[t29](t29-dotfiles-apply-after-pr-83.md), the first dotfiles apply, waiting
+until the live checkout holds PR #83.
+
 - Open: [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
   2026-12-27; [t09](t09-merge-when-green-forgejo-ship.md), Forgejo stays
   manual until `greengate.ship.forgejo-merge` has merged once;
   [t22](t22-social-planner-verify-probe-timeouts.md), probe timeouts in
-  social-planner's launcher, ready.
-- Filed 2026-12-22 from t23's leftovers:
-  [t25](t25-release-merge-when-green-clean-rounds.md), the release of the
-  clean-round rule and the refresh of the installed copy, ready.
-- Filed 2026-12-22 from homelab PR #2426:
-  [t24](t24-forgejo-status-list-drops-rows.md), a finished Forgejo check read as
-  pending, ready.
+  social-planner's launcher, ready; [t25](t25-release-merge-when-green-clean-rounds.md),
+  the release and installed-copy refresh, ready; and t26 to t29, as noted above.
 - Nothing is in Not yet specified or Out of scope.
 
 ## Not yet specified
