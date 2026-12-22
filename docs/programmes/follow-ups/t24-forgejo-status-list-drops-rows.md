@@ -3,7 +3,7 @@ type = "task"
 mode = "afk"
 status = "open"
 blocked_by = []
-repos = ["dotfiles"]
+repos = ["skills"]
 +++
 # The Forgejo status recipe can read a finished check as pending
 
@@ -19,7 +19,9 @@ the database held `success` for all 46 contexts.
 The combined endpoint `/commits/<sha>/status?limit=50&page=N`, read to its
 last page, returned all 46 contexts as `success`. Should the recipe use it?
 
-The dotfiles repository has no follow-ups map, so the ticket is filed here.
+The change itself goes to fredericrous/dotfiles (checkout
+`~/.local/share/chezmoi`, not the `chezmoi` checkout of the upstream tool).
+It has no follow-ups map, so the ticket is filed here.
 
 ## Look at
 
