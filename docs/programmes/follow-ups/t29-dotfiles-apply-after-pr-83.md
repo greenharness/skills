@@ -32,3 +32,18 @@ The ancestry check passing, the `chezmoi apply` output, and the installed
 recipe's text containing the `/status` paging. Recorded in the Resolution with
 the commit used. If the checkout never reaches PR #83 in a session, the
 Resolution says so and holds.
+
+## Resolution
+
+Held, 2026-12-23: the live checkout does not hold PR #83. Nothing was applied,
+and the checkout was not changed.
+
+- PR #83 merged as `1457d9629f7cf628b6c1bee9fc7c886fbf7e5f71`.
+- The checkout is on `chore/claude-model-sonnet` at `44bda22`, and
+  `merge-base --is-ancestor 1457d96 HEAD` exits 1.
+- The installed `~/.claude/skills/forgejo-recipes/SKILL.md` (modified
+  2026-12-22 22:21 +0100) already reads every page of `/status`. It did not
+  come from this checkout's `HEAD`.
+- `chezmoi status` shows that file as ` M`: an apply from the live checkout
+  now would replace it with the old `/statuses` recipe. Do not run one before
+  the ancestry check passes.
