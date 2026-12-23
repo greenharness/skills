@@ -32,28 +32,30 @@ worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
-2026-12-23, fold of t25 (skills PR #147, merged as 65fd097): t25 closed.
-skills v0.38.4 and grh v0.16.19 are released, and the installed
-`merge-when-green` is byte-identical to v0.38.4. Filed from its leftovers:
-[t36](t36-refresh-installed-tag-release-after-pr-143.md), the installed
-`tag-release` after skills PR #143; [t37](t37-refresh-installed-workflow-part.md),
-the installed `workflow` part and its two hand edits; and
-[t38](t38-grh-greengate-pin-6-22-0.md), grh's greengate pin at 6.22.0 or later.
-
-2026-12-23, fold of t32 (skills PR #149, merged as cd3dbdb): t32 closed.
-Two of the 19 removals after a board timeout hit a live claim (decisions
-f359, relais t62), both fresh worktrees at origin/main with no work lost;
-t30 and t33 stay open. Filed from its leftovers:
-[loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md),
-which stale window the board used to call a claim live at removal.
+2026-12-23, fold of deft-cairn (skills PR #154, merged as 70258d9):
+deft-cairn closed. Both leftover processes are stopped: pid 79041, a
+`react-router` server from a greenrack ticket session's `pkill` that matched
+nothing, and pid 84358, a `claude` test stub that ignored TERM. Filed from its
+leftovers: [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loops.md),
+the two TERM-ignoring stub loops in `tests/test_retro_weekly.py` that have no
+bound; and [glib-falcon](glib-falcon-check-and-stop-two-stray-pnpm-dev-servers-in-cv.md),
+two stray `pnpm dev --port 5199` processes in `/private/tmp/cv-f289`. The
+sweep's board-claim timeout was diagnosed in greengate f93 (closed); the
+remaining work is t30, t31 and greenbelay t104.
 
 Open:
 - [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
   2026-12-27.
 - [t09](t09-merge-when-green-forgejo-ship.md), Forgejo stays manual until
   `greengate.ship.forgejo-merge` has merged once.
-- [t22](t22-social-planner-verify-probe-timeouts.md), probe timeouts in
-  social-planner's launcher, ready.
+- [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md), step 1d
+  of `merge-when-green` accepts a clean head behind its base, ready.
+- [t36](t36-refresh-installed-tag-release-after-pr-143.md), the installed
+  `tag-release` after skills PR #143, ready.
+- [t37](t37-refresh-installed-workflow-part.md), the installed `workflow`
+  part and its two hand edits, ready.
+- [t38](t38-grh-greengate-pin-6-22-0.md), grh's greengate pin at 6.22.0 or
+  later, ready.
 - [t26](t26-forgejo-poll-recipe-real-forge-check.md), the poll against a
   real homelab PR, waiting on homelab t182's certificate renewal.
 - [t28](t28-worktree-sweep-after-t24.md), the worktree sweep re-run, ready;
@@ -64,10 +66,12 @@ Open:
   keeps the worktree, ready.
 - [t31](t31-worktree-sweep-board-no-siblings.md), the sweep passes the
   board's no-siblings flag, waiting on greenbelay t104's release.
-- [t34](t34-merge-limit-behind-120s-gateway.md), the merge limit behind the
-  120 s gateway, a grilling ticket.
 - [loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md),
   the stale window behind t32's live-claim call, ready.
+- [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loops.md),
+  bound the stub loops, ready.
+- [glib-falcon](glib-falcon-check-and-stop-two-stray-pnpm-dev-servers-in-cv.md),
+  check and stop the two `cv-f289` dev servers, ready.
 
 ## Not yet specified
 
