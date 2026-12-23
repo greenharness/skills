@@ -33,16 +33,18 @@ worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
-2026-12-23, fold of deft-cairn (skills PR #154, merged as 70258d9):
-deft-cairn closed. Both leftover processes are stopped: pid 79041, a
-`react-router` server from a greenrack ticket session's `pkill` that matched
-nothing, and pid 84358, a `claude` test stub that ignored TERM. Filed from its
-leftovers: [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loops.md),
-the two TERM-ignoring stub loops in `tests/test_retro_weekly.py` that have no
-bound; and [glib-falcon](glib-falcon-check-and-stop-two-stray-pnpm-dev-servers-in-cv.md),
-two stray `pnpm dev --port 5199` processes in `/private/tmp/cv-f289`. The
-sweep's board-claim timeout was diagnosed in greengate f93 (closed); the
-remaining work is t30, t31 and greenbelay t104.
+2026-12-23, fold of t34 (skills PR #155, merged as ef608cc): t34 closed with
+option b, `decided-by: agent (ADR-0080)`. greengate keeps its 300 s Forgejo
+merge limit; the homelab gateway stays at 120 s, the ceiling on that forge.
+t34's Resolution reopens only if a `greengate ship` there ends exit 13 after a
+504. Filed from its leftovers: [frank-jester](frank-jester-confirm-greengate-pr-842-is-in-the-installed-rel.md),
+the tag and installed-version check for greengate PR #842; and
+[main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md),
+whether Forgejo finishes a merge the gateway cuts at 120 s.
+
+Note for t09 (left untouched): `git config --global greengate.ship.forgejo-merge`
+now reads `on`, but t09's handoff says it is unset. Nobody has checked whether
+a real Forgejo merge has gone through `greengate ship`; t09 stays held until one has.
 
 Open:
 - [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
@@ -71,6 +73,10 @@ Open:
   bound the stub loops, ready.
 - [glib-falcon](glib-falcon-check-and-stop-two-stray-pnpm-dev-servers-in-cv.md),
   check and stop the two `cv-f289` dev servers, ready.
+- [frank-jester](frank-jester-confirm-greengate-pr-842-is-in-the-installed-rel.md),
+  the greengate release containing PR #842 and its installed version, ready.
+- [main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md),
+  whether Forgejo finishes a merge the gateway cuts at 120 s, ready.
 
 ## Not yet specified
 
