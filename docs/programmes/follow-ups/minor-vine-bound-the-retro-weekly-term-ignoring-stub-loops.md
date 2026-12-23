@@ -39,4 +39,5 @@ loops so they exit by themselves.
   script (including its watchdog subshell). Wait for the bound to expire,
   then list processes and find no stub left with its command line. A runner
   killed alone is not enough: the script's own watchdog can kill the stub
-  (after 1 s in the second test, after 1200 s in the first).
+  (the stub is killed about 5 s after its 1 s timeout in the second test,
+  and after its 1200 s default in the first).
