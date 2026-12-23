@@ -104,6 +104,9 @@ reported-once tests change to the new returns.
   reports as `unknown` (an unreadable owner record) still passed the gate;
   fixed: `unknown`, missing or unrecognised owner states are UNKNOWN at both
   checks, with tests that failed first. low: multi-line stderr; fixed.
+- Delta: implementation-review approve-with-changes, both lang:python and it
+  found a list or dict `state` raising TypeError; fixed with an `isinstance`
+  guard and two `UNTOLD` rows. The Outcome no longer records the refresh as done.
 - lang:python (sonnet): approve-with-changes. low: flatten stderr, keep the
   OSError message, annotate `parse_board`'s input; all fixed.
 - Healthy-board dry run: the live board took 46 s against the 30 s limit on
@@ -112,7 +115,9 @@ reported-once tests change to the new returns.
 
 ## Outcome
 
-Shipped as planned, plus the owner-state case the review found. The installed
-`~/.claude/skills/worktree-sweep` is refreshed from the merged files.
+Shipped as planned, plus the owner-state case the review found. After the merge,
+the ticket session copies the merged `sweep.py` and `SKILL.md` into
+`~/.claude/skills/worktree-sweep` (it held v0.38.4's, no hand edits) and checks
+that `diff` is empty.
 
 <!-- panel: repos=skills reviewers=backend,codex body-sha=68c5abe56145 -->

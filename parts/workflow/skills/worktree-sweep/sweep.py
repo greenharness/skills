@@ -794,7 +794,7 @@ def live_claim(wt: "Worktree", fresh: bool = False) -> tuple[str, str] | None:
     state = owner.get("state")
     if state == "live":
         return HOLD, f"ticket claim live: {owner.get('name') or 'ticket'} / {owner.get('session') or '?'}"
-    if state in OWNER_STATES_HOLDING_NOTHING:
+    if isinstance(state, str) and state in OWNER_STATES_HOLDING_NOTHING:
         return None
     told = " ".join(state.split())[:40] if isinstance(state, str) and state.strip() else "missing"
     return UNKNOWN, f"claim check unavailable: {wt.primary.name}: owner state {told}"

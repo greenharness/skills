@@ -136,6 +136,8 @@ class LiveClaim(unittest.TestCase):
               ({"session": "s-1"}, "owner state missing"),
               (owner(None), "owner state missing"),
               (owner(7), "owner state missing"),
+              (owner([]), "owner state missing"),
+              (owner({}), "owner state missing"),
               (owner("  "), "owner state missing"),
               (owner("paused"), "owner state paused")]
 
