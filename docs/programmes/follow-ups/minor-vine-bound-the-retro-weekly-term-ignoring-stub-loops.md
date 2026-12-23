@@ -12,8 +12,8 @@ repos = ["skills"]
 The two tests in `tests/test_retro_weekly.py` that use a `claude` stub
 which ignores TERM (`test_term_with_a_claude_that_ignores_term_still_exits`
 and `test_a_claude_that_ignores_term_is_killed`) run stub loops over
-`sleep 1` with no bound. If the test runner itself is killed, no cleanup
-runs and the stub keeps looping forever. Pid 84358 leaked in a similar way
+`sleep 1` with no bound. If both the test runner and the `retro-weekly`
+script are killed, no cleanup runs and the stub keeps looping forever. Pid 84358 leaked in a similar way
 on 2026-12-18, from a mutation run before the `kill_pidfile` cleanups existed
 (see deft-cairn's Resolution); it was stopped on 2026-12-23. Bound both stub
 loops so they exit by themselves.
@@ -35,6 +35,7 @@ loops so they exit by themselves.
 - Both tests still fail when `kill -9` is removed from the path each one
   covers (`tools/retro-weekly/retro-weekly` near lines 237 and 367), so the
   tests keep guarding the KILL cleanup.
-- Killing the test runner mid-run (TERM, then KILL) leaves no stub process:
-  run the test, kill its runner, wait for the bound to expire, then list
-  processes and find none left with the stub's command line.
+- With the stub alive, KILL both the test runner and the `retro-weekly`
+  script (including its watchdog subshell). Wait for the bound to expire,
+  then list processes and find no stub left with its command line. A runner
+  killed alone is not enough: the script's own watchdog kills the stub.

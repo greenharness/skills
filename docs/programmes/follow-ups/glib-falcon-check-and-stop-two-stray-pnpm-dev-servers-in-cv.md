@@ -24,8 +24,9 @@ and command again before any signal.
 
 ## Answer looks like
 
-- Before any signal, each pid is matched on all three: the command is
-  `pnpm dev --port 5199`, its working directory is `/private/tmp/cv-f289`,
+- Before any signal, each pid is matched on all three: the command contains
+  `pnpm dev --port 5199` (a full `node …/pnpm dev` line still matches), its
+  working directory is `/private/tmp/cv-f289`,
   and its start date from `ps -o lstart=` falls on or about 2026-12-21
   (up 2 days on 2026-12-23). Record each pid's `lstart` value in the
   Resolution.
