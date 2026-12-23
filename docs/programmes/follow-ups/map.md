@@ -56,6 +56,16 @@ until the live checkout holds PR #83.
   the release and installed-copy refresh, ready; and t26 to t29, as noted above.
 - Nothing is in Not yet specified or Out of scope.
 
+2026-12-23, filed from greengate f93's leftovers (greengate#834, merged): the
+board is slow because of its sibling plan scan, and the sweep treats an
+unreadable board as "no claims". Filed
+[t30](t30-worktree-sweep-unreadable-board-keeps.md), an unreadable board keeps
+the worktree, ready; [t31](t31-worktree-sweep-board-no-siblings.md), the sweep
+passes the board's no-siblings flag, waiting on greenbelay t104's release; and
+[t32](t32-worktree-sweep-log-claim-unavailable-audit.md), whether a claimed
+worktree was removed after a board timeout, ready. t28 (re-run the sweep once
+the claim check answers) stays open and is helped by t31.
+
 ## Not yet specified
 
 - Nothing.
