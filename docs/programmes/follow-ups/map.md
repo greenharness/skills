@@ -40,15 +40,22 @@ leftovers: [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loo
 the two TERM-ignoring stub loops in `tests/test_retro_weekly.py` that have no
 bound; and [glib-falcon](glib-falcon-check-and-stop-two-stray-pnpm-dev-servers-in-cv.md),
 two stray `pnpm dev --port 5199` processes in `/private/tmp/cv-f289`. The
-sweep's board-claim timeout is already tracked as greengate f93.
+sweep's board-claim timeout was diagnosed in greengate f93 (closed); the
+remaining work is t30, t31 and greenbelay t104.
 
 Open:
 - [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
   2026-12-27.
 - [t09](t09-merge-when-green-forgejo-ship.md), Forgejo stays manual until
   `greengate.ship.forgejo-merge` has merged once.
-- [t22](t22-social-planner-verify-probe-timeouts.md), probe timeouts in
-  social-planner's launcher, ready.
+- [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md), step 1d
+  of `merge-when-green` accepts a clean head behind its base, ready.
+- [t36](t36-refresh-installed-tag-release-after-pr-143.md), the installed
+  `tag-release` after skills PR #143, ready.
+- [t37](t37-refresh-installed-workflow-part.md), the installed `workflow`
+  part and its two hand edits, ready.
+- [t38](t38-grh-greengate-pin-6-22-0.md), grh's greengate pin at 6.22.0 or
+  later, ready.
 - [t26](t26-forgejo-poll-recipe-real-forge-check.md), the poll against a
   real homelab PR, waiting on homelab t182's certificate renewal.
 - [t28](t28-worktree-sweep-after-t24.md), the worktree sweep re-run, ready;

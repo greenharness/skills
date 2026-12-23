@@ -13,9 +13,10 @@ The two tests in `tests/test_retro_weekly.py` that use a `claude` stub
 which ignores TERM (`test_term_with_a_claude_that_ignores_term_still_exits`
 and `test_a_claude_that_ignores_term_is_killed`) run stub loops over
 `sleep 1` with no bound. If the test runner itself is killed, no cleanup
-runs and the stub keeps looping forever: this is how pid 84358 was left
-behind on 2026-12-23 (see deft-cairn's Resolution). Bound both stub loops so
-they exit by themselves.
+runs and the stub keeps looping forever. Pid 84358 leaked in a similar way
+on 2026-12-18, from a mutation run before the `kill_pidfile` cleanups existed
+(see deft-cairn's Resolution); it was stopped on 2026-12-23. Bound both stub
+loops so they exit by themselves.
 
 ## Look at
 
@@ -28,7 +29,8 @@ they exit by themselves.
 
 - Each stub loop has an upper bound (an iteration count or a deadline) so the
   stub exits on its own.
-- Both tests still pass: run `python -m pytest tests/test_retro_weekly.py`.
+- Both tests still pass: run `python3 -m unittest tests.test_retro_weekly -v`
+  (the repository's configured runner is `python3 -m unittest discover -s tests -v`).
 - Killing the test runner mid-run (TERM, then KILL) leaves no stub process:
   run the test, kill its runner, then list processes and find none left
   with the stub's command line.
