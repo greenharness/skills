@@ -31,6 +31,7 @@ worth doing. Reached when no ticket here is open.
 - [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md): step 1d of `merge-when-green` accepts a clean head behind its base when no path overlaps, from greengate f96's option (a); filed 2026-12-23 from f96's leftovers, the `land` half is greengate f98.
 - [loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md): greenbelay's board calls a claim live for 8 h after its last refresh, but reads only the worktree record, and neither worktree removed after t32's board timeouts had one at that instant.
 - [main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md): Forgejo 15.0.11 behind a 120 s cut. A merge cut before the base ref moves is aborted (PR open, `main` unchanged); cut after, it stays merged. A 504 alone does not say which, and `greengate ship`'s read-back already handles both, so t34 stands. Not tested on the homelab forge: filed as a homelab follow-up, and the homelab httproute comment that says the merge always completes is filed there too.
+- [dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md): the `cv-f289` optimizeDeps change does not land. Its directory is gone on this host, so no diff survives to land; the ticket prunes the stale worktree record. `decided-by: agent (ADR-0080)`.
 
 ## Handoff
 
@@ -51,6 +52,15 @@ ref moves but before `post-receive` marks the pull request merged, and t24's
 405 retest); here. In the homelab map: woven-dragon, the wrong "always
 completes" comment in `httproute.yaml`; and exotic-star, a measured slow merge
 on the homelab forge, which needs a reviewed plan first.
+
+2026-12-23, fold of glib-falcon (skills PR #159, merged as 99ba2a4): both
+stray `pnpm dev --port 5199` servers in `cv-f289` (pids 85445 and 80625) were
+dead leftovers of session da7ba798, stopped with TERM. Filed from its
+leftovers: [primal-jelly](primal-jelly-find-out-why-the-skills-worktree-sweep-apply-did.md),
+why the skills worktree sweep `--apply` did not finish within 10 minutes; and
+[dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md),
+the stale `cv-f289` worktree record in customer-vision. customer-vision has no
+follow-ups map, so that ticket is filed here with `repos = ["customer-vision"]`.
 
 Note for t09 (left untouched): `git config --global greengate.ship.forgejo-merge`
 now reads `on`, but t09's handoff says it is unset. Nobody has checked whether
@@ -81,12 +91,14 @@ Open:
   board's no-siblings flag, waiting on greenbelay t104's release.
 - [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loops.md),
   bound the stub loops, ready.
-- [glib-falcon](glib-falcon-check-and-stop-two-stray-pnpm-dev-servers-in-cv.md),
-  check and stop the two `cv-f289` dev servers, ready.
 - [frank-jester](frank-jester-confirm-greengate-pr-842-is-in-the-installed-rel.md),
   the greengate release containing PR #842 and its installed version, ready.
 - [poised-amulet](poised-amulet-test-the-merge-cut-windows-the-forge-did-not-cov.md),
   the two merge-cut windows the throwaway forge did not cover, ready.
+- [primal-jelly](primal-jelly-find-out-why-the-skills-worktree-sweep-apply-did.md),
+  why the skills worktree sweep `--apply` did not finish, ready.
+- [dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md),
+  prune the stale `cv-f289` worktree record in customer-vision, ready.
 
 ## Not yet specified
 
