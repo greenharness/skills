@@ -240,7 +240,7 @@ class TicketClaim(unittest.TestCase):
             "START_CWD": None,
             "audit_snapshot": mock.Mock(return_value={}),
             "session_gate": mock.Mock(return_value=({}, "")),
-            "live_claim": mock.Mock(return_value=""),
+            "live_claim": mock.Mock(return_value=None),
         }
         for name, new in stubs.items():
             self.patch(sweep, name, new)
