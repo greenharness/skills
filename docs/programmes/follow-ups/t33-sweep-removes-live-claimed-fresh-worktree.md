@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -34,3 +34,28 @@ ticket has a live claim?
 A Resolution naming why the claim was missed, and either a merged change
 with a test (a worktree at `origin/main`, no commits, a live claim on its
 ticket, kept) or the case recorded in t32 and this ticket closed into t30.
+
+## Resolution
+
+gist: the board's `owner` is a per-worktree record a fresh ticket worktree does not have; the sweep now also asks relais which tickets are held.
+
+The claim was missed for two reasons.
+
+- The board call timed out: `sweep.log` has `claim check unavailable: relais`
+  at 23:56:00 on 2026-12-22 and `REMOVED .../relais-wt-t62` at 23:56:12. That
+  half is [t30](t30-worktree-sweep-unreadable-board-keeps.md)'s.
+- A board that answered would not have kept it either. Its `owner` comes from
+  greenbelay's per-worktree record. The session claimed the ticket from the
+  main checkout, which records only the ticket
+  (`owners/ticket/relais/fleet-orchestrator/t62-...json`), and it had not
+  written in the worktree, so no worktree record existed. This ticket
+  therefore does not close into t30.
+
+The fix is a second gate in `sweep.py`: for a `prog/<slug>/<id>` branch,
+`relais programme holders --json` at classify and again before the removal,
+after rereading the branch. A held ticket is HOLD; no usable answer is UNKNOWN.
+Plan: `docs/plans/2026-12-23-sweep-keeps-claimed-ticket-worktree.md`. Tests in
+`tests/test_sweep_live_claim.py`. Real run on a fresh idle worktree with this
+ticket's live claim: the previous script said `SWEEP`, the new one
+`hold ticket claim live`.
+

@@ -1,9 +1,11 @@
 """A worktree whose ticket claim is live is kept, by classify and by remove."""
 import io
 import json
+import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -37,6 +39,10 @@ class LiveClaim(unittest.TestCase):
                                  head=sh(self.path, "rev-parse", "HEAD"))
         self.model = sweep.Repo(path=self.repo, base="main")
         sweep._board_cache.clear()
+        sweep._holders_cache.clear()
+        no_holds = mock.patch.object(sweep, "read_holders", return_value=({"holds": []}, ""))
+        no_holds.start()
+        self.addCleanup(no_holds.stop)
         real_which = sweep.shutil.which
         p = mock.patch.object(sweep.shutil, "which", side_effect=lambda n, *a, **k: None if n == "watchman" else real_which(n, *a, **k))
         p.start()
@@ -85,6 +91,190 @@ class LiveClaim(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("ticket claim live", why)
         self.assertTrue(self.path.exists())
+
+
+def hold(slug="p", ticket="t42", session="s-9"):
+    return {"kind": "ticket", "holder": {"id": session, "kind": "operator"},
+            "resource": {"ticket": {"slug": slug, "id": ticket, "repo_key": "elsewhere"}}}
+
+
+def answer(*holds, **extra):
+    return {"holds": list(holds), "complete": False,
+            "partial": {"kind": "local_only", "detail": None}, "skipped": [], **extra}, ""
+
+
+HELD = "ticket claim live: p/t42 / s-9"
+
+
+class TicketClaim(unittest.TestCase):
+    """Full classify() and remove() of an idle fresh worktree on a ticket branch."""
+
+    def setUp(self):
+        self.scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(self.scratch.cleanup)
+        root = Path(self.scratch.name).resolve()
+        self.repo = root / "r"
+        self.repo.mkdir()
+        sh(self.repo, "init", "-q", "-b", "main")
+        write(self.repo, "a.txt", "one\n")
+        sh(self.repo, "commit", "-qm", "base")
+        sh(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.path = root / "r-wt-x"
+        sh(self.repo, "worktree", "add", "-q", "-b", "prog/p/t42", str(self.path))
+        reflog = Path(sh(self.path, "rev-parse", "--absolute-git-dir")) / "logs" / "HEAD"
+        idle_since = time.time() - (sweep.MIN_IDLE_MINUTES + 5) * 60
+        os.utime(reflog, (idle_since, idle_since))
+        self.wt = self.worktree()
+        self.model = sweep.Repo(path=self.repo, base="main")
+        sweep._holders_cache.clear()
+        real_which = sweep.shutil.which
+        stubs = {
+            "STATE_DIR": root / "state", "LOG_FILE": root / "state/sweep.log",
+            "REMOVED_FILE": root / "state/removed.jsonl", "REMOVING_FILE": root / "state/removing.jsonl",
+            "START_CWD": None,
+            "audit_snapshot": mock.Mock(return_value={}),
+            "session_gate": mock.Mock(return_value=({}, "")),
+            "live_claim": mock.Mock(return_value=""),
+        }
+        for name, new in stubs.items():
+            self.patch(sweep, name, new)
+        # Neither a real relais nor a real watchman is ever run.
+        self.patch(sweep.shutil, "which",
+                   lambda n, *a, **k: None if n in ("relais", "watchman") else real_which(n, *a, **k))
+        self.patch(sys, "stderr", io.StringIO())
+
+    def patch(self, target, name, new):
+        patcher = mock.patch.object(target, name, new)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def worktree(self, path=None, branch="prog/p/t42"):
+        path = path or self.path
+        return sweep.Worktree(path=path, primary=self.repo, branch=branch,
+                              head=sh(path, "rev-parse", "HEAD"))
+
+    def holders(self, *answers):
+        """read_holders answers in turn: (data | None, cause)."""
+        return mock.patch.object(sweep, "read_holders", side_effect=list(answers))
+
+    def classify(self):
+        sweep.classify(self.wt, self.model)
+        return self.wt.verdict, self.wt.reason
+
+    def assert_refused(self, verdict, reason):
+        ok, why = sweep.remove(self.wt)
+        self.assertFalse(ok)
+        self.assertIn(reason, why)
+        self.assertEqual(self.wt.verdict, verdict)
+        self.assertTrue(self.path.exists())
+
+    def test_a_held_ticket_is_kept_by_classify_and_remove(self):
+        with self.holders(answer(hold()), answer(hold())):
+            self.assertEqual(self.classify(), (sweep.HOLD, HELD))
+            self.assert_refused(sweep.HOLD, HELD)
+
+    def test_no_holders_sweeps_and_removes(self):
+        with self.holders(answer(), answer()):
+            self.assertEqual(self.classify()[0], sweep.SWEEP, self.wt.reason)
+            ok, why = sweep.remove(self.wt)
+        self.assertTrue(ok, why)
+        self.assertFalse(self.path.exists())
+
+    def test_a_hold_appearing_only_at_remove_is_refused(self):
+        with self.holders(answer(), answer(hold())):
+            self.assertEqual(self.classify()[0], sweep.SWEEP, self.wt.reason)
+            self.assert_refused(sweep.HOLD, HELD)
+
+    def test_holders_unavailable_at_remove_is_refused(self):
+        with self.holders(answer(), (None, "boom")):
+            self.assertEqual(self.classify()[0], sweep.SWEEP, self.wt.reason)
+            self.assert_refused(sweep.UNKNOWN, "claim check unavailable: relais holders: boom")
+
+    def test_a_changed_branch_at_remove_is_refused(self):
+        for switch, now in ((("switch", "-qc", "other"), "other"), (("switch", "-q", "--detach"), "None")):
+            with self.subTest(now=now):
+                with self.holders(answer()):
+                    sweep._holders_cache.clear()
+                    self.wt = self.worktree()
+                    self.assertEqual(self.classify()[0], sweep.SWEEP, self.wt.reason)
+                    sh(self.path, *switch)
+                    self.assert_refused(sweep.HOLD, f"prog/p/t42 -> {now}")
+                sh(self.path, "switch", "-q", "prog/p/t42")
+                idle_since = time.time() - (sweep.MIN_IDLE_MINUTES + 5) * 60
+                os.utime(Path(sh(self.path, "rev-parse", "--absolute-git-dir")) / "logs" / "HEAD",
+                         (idle_since, idle_since))
+
+    def test_an_unreadable_branch_at_remove_is_refused(self):
+        with self.holders(answer()):
+            self.assertEqual(self.classify()[0], sweep.SWEEP, self.wt.reason)
+        with mock.patch.object(sweep, "current_branch", return_value=(False, None)):
+            self.assert_refused(sweep.UNKNOWN, "could not reread the branch")
+
+    def test_skipped_and_partial_answers(self):
+        cases = [
+            (answer(skipped=["k/p/t42"]), sweep.UNKNOWN),
+            (answer(skipped=["k/p (permission denied: a/b)"]), sweep.UNKNOWN),
+            (answer({"kind": "ticket", "resource": {}}), sweep.UNKNOWN),
+            (answer(partial={"kind": "unreachable"}), sweep.UNKNOWN),
+            (answer(hold(), partial={"kind": "unreachable"}), sweep.HOLD),
+            (answer(skipped=["k/p/t43", "k/q (denied)"]), sweep.SWEEP),
+            (answer(partial={"kind": "not_supported"}), sweep.SWEEP),
+            (answer(partial=None), sweep.SWEEP),
+            (answer(hold(ticket="t43"), hold(slug="q")), sweep.SWEEP),
+        ]
+        for given, verdict in cases:
+            with self.subTest(given=given):
+                sweep._holders_cache.clear()
+                with self.holders(given):
+                    self.assertEqual(self.classify()[0], verdict, (given, self.wt.reason))
+
+    def test_one_failed_call_and_one_log_line_for_two_worktrees(self):
+        second = self.path.parent / "r-wt-y"
+        sh(self.repo, "worktree", "add", "-q", "-b", "prog/p/t43", str(second))
+        other = self.worktree(second, "prog/p/t43")
+        with self.holders((None, "boom")) as read:
+            self.classify()
+            sweep.classify(other, self.model)
+        self.assertEqual((self.wt.verdict, other.verdict), (sweep.UNKNOWN, sweep.UNKNOWN))
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(sweep.LOG_FILE.read_text().count("claim check unavailable"), 1)
+
+    def test_a_branch_that_is_not_a_tickets_makes_no_call(self):
+        for branch in (None, "feat/x", "prog/p", "prog/p/t42/more"):
+            with self.subTest(branch=branch):
+                self.wt.branch = branch
+                with self.holders() as read:
+                    self.assertIsNone(sweep.ticket_claim_gate(self.wt))
+                read.assert_not_called()
+
+    def test_a_failed_call_logs_its_stderr_on_one_line(self):
+        def failing(args, stderr_sink=None, **_kwargs):
+            stderr_sink.append("relais: boom\nnext: try again")
+            return False, ""
+        with mock.patch.object(sweep.shutil, "which", return_value="/bin/relais"), \
+                mock.patch.object(sweep, "run", failing):
+            _, reason = sweep.ticket_claim_gate(self.wt)
+        self.assertEqual(reason, "claim check unavailable: relais holders: relais: boom next: try again")
+        self.assertEqual(len(sweep.LOG_FILE.read_text().splitlines()), 1)
+
+    def test_every_unreadable_answer_is_unknown(self):
+        cases = [
+            ((False, ""), "holders failed or timed out"),
+            ((True, "not json"), "unreadable holders output"),
+            ((True, "{}"), "no holds list"),
+            ((True, "[]"), "no holds list"),
+        ]
+        with mock.patch.object(sweep.shutil, "which", return_value="/bin/relais"):
+            for outcome, cause in cases:
+                with self.subTest(outcome=outcome):
+                    sweep._holders_cache.clear()
+                    with mock.patch.object(sweep, "run", return_value=outcome):
+                        verdict, reason = sweep.ticket_claim_gate(self.wt)
+                    self.assertEqual(verdict, sweep.UNKNOWN)
+                    self.assertIn(cause, reason)
+        sweep._holders_cache.clear()
+        self.assertEqual(sweep.ticket_claim_gate(self.wt),
+                         (sweep.UNKNOWN, "claim check unavailable: relais holders: relais not on PATH"))
 
 
 class ReadBoard(unittest.TestCase):

@@ -759,6 +759,110 @@ def live_claim(wt: "Worktree", fresh: bool = False) -> str:
     return ""
 
 
+# The second claim gate. The board's `owner` is greenbelay's per-worktree
+# record, which does not exist when a ticket was claimed from another checkout,
+# so relais is also asked directly which tickets are held. Which claims count
+# (released, ended session, not refreshed) is relais's rule.
+HOLDERS_TIMEOUT = 10
+TICKET_BRANCH_RE = re.compile(r"prog/([^/]+)/([^/]+)")
+# A partial view of these kinds is the normal state of a machine with no shared
+# claim state, not a failure to read it.
+NORMAL_PARTIALS = {"local_only", "not_supported"}
+_holders_cache: list[tuple[dict | None, str]] = []   # one entry once read in a pass
+_holders_lock = threading.Lock()
+
+
+def read_holders() -> tuple[dict | None, str]:
+    """(relais's holders answer, "") or (None, cause)."""
+    relais = shutil.which("relais")
+    if relais is None:
+        return None, "relais not on PATH"
+    err: list[str] = []
+    ok, out = run([relais, "programme", "holders", "--json"],
+                  timeout=HOLDERS_TIMEOUT, stderr_sink=err)
+    if not ok:
+        cause = " ".join(err[-1].split()) if err else ""
+        return None, cause[:200] or "holders failed or timed out"
+    try:
+        listing = json.loads(out)
+    except ValueError:
+        return None, "unreadable holders output"
+    if not isinstance(listing, dict) or not isinstance(listing.get("holds"), list):
+        return None, "no holds list in holders output"
+    return listing, ""
+
+
+def holders(fresh: bool) -> tuple[dict | None, str]:
+    """read_holders, once per classify pass; a failure is cached as a failure.
+    fresh=True reads again and leaves the cache alone."""
+    with _holders_lock:
+        if not fresh and _holders_cache:
+            return _holders_cache[0]
+        answer = read_holders()
+        if answer[0] is None:
+            msg = f"claim check unavailable: relais holders: {answer[1]}"
+            log(msg)
+            print(msg, file=sys.stderr)
+        if not fresh:
+            _holders_cache.append(answer)
+        return answer
+
+
+def names_ticket(entry: str, slug: str, ticket: str) -> bool:
+    """True when a `skipped` entry is this ticket ('<repo_key>/<slug>/<id>') or
+    its programme ('<repo_key>/<slug> (<error>)'), whatever the repo_key."""
+    parts = entry.split(" (", 1)[0].split("/")
+    return parts[1:] in ([slug], [slug, ticket])
+
+
+def ticket_claim_gate(wt: Worktree, fresh: bool = False) -> tuple[str, str] | None:
+    """(verdict, reason) when relais's claims keep the worktree, else None."""
+    branch = TICKET_BRANCH_RE.fullmatch(wt.branch or "")
+    if branch is None:
+        return None
+    slug, ticket = branch.groups()
+    listing, cause = holders(fresh)
+    if listing is None:
+        return UNKNOWN, f"claim check unavailable: relais holders: {cause}"
+    blind = ""
+    for hold in listing["holds"]:
+        if not isinstance(hold, dict):
+            blind = "a hold that is not an object"
+            continue
+        resource = hold.get("resource")
+        held = resource.get("ticket") if isinstance(resource, dict) else None
+        if hold.get("kind") != "ticket" and held is None:
+            continue
+        if not (isinstance(held, dict) and isinstance(held.get("slug"), str)
+                and isinstance(held.get("id"), str)):
+            blind = "a ticket hold without slug and id"
+        elif (held["slug"], held["id"]) == (slug, ticket):
+            holder = hold.get("holder")
+            session = holder.get("id") if isinstance(holder, dict) else None
+            return HOLD, f"ticket claim live: {slug}/{ticket} / {session or '?'}"
+    skipped = listing.get("skipped") or []
+    if not (isinstance(skipped, list) and all(isinstance(entry, str) for entry in skipped)):
+        blind = "unreadable skipped list"
+    elif any(names_ticket(entry, slug, ticket) for entry in skipped):
+        blind = f"relais skipped the claims of {slug}/{ticket}"
+    partial = listing.get("partial")
+    if partial is not None:
+        kind = partial.get("kind") if isinstance(partial, dict) else None
+        if not (isinstance(kind, str) and kind in NORMAL_PARTIALS):
+            blind = f"partial answer ({kind or 'unreadable'})"
+    if blind:
+        return UNKNOWN, f"claim check unavailable: relais holders: {blind}"
+    return None
+
+
+def current_branch(path: Path) -> tuple[bool, str | None]:
+    """(read, branch checked out now); a detached HEAD is (True, None)."""
+    ok, ref = git(path, "rev-parse", "--symbolic-full-name", "HEAD")
+    if not ok or not ref:
+        return False, None
+    return True, None if ref == "HEAD" else ref.removeprefix("refs/heads/")
+
+
 def local_gates(wt: Worktree, repo: Repo) -> bool:
     """Cheap, offline gates. Returns True only if still a candidate."""
     cwd = START_CWD
@@ -798,6 +902,11 @@ def local_gates(wt: Worktree, repo: Repo) -> bool:
     claim = live_claim(wt)
     if claim:
         wt.verdict, wt.reason = HOLD, f"ticket claim live: {claim}"
+        return False
+
+    kept = ticket_claim_gate(wt)
+    if kept:
+        wt.verdict, wt.reason = kept
         return False
 
     if not owns_toplevel(wt):
@@ -1723,6 +1832,19 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
     if not owns_toplevel(wt):
         wt.verdict, wt.reason = UNKNOWN, NOT_OWN_TOPLEVEL
         return False, NOT_OWN_TOPLEVEL
+
+    # The branch decides which ticket is asked about, so it is read again.
+    read, branch = current_branch(wt.path)
+    if not read:
+        wt.verdict, wt.reason = UNKNOWN, "could not reread the branch"
+        return False, wt.reason
+    if branch != wt.branch:
+        wt.verdict, wt.reason = HOLD, f"branch changed since classify: {wt.branch} -> {branch}"
+        return False, wt.reason
+    kept = ticket_claim_gate(wt, fresh=True)
+    if kept:
+        wt.verdict, wt.reason = kept
+        return False, wt.reason
 
     if wt.drop:
         # Generated guidance edits (DROPPABLE_DIRTY), the only dirt the gates

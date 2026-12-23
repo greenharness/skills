@@ -48,6 +48,15 @@ A worktree whose ticket holds a live relais claim is HOLD (`ticket claim live:
 removal. A board that cannot be read is logged (`claim check unavailable`) and
 leaves the verdict to the other gates.
 
+A second gate asks relais itself, for a worktree on a `prog/<slug>/<id>`
+branch: a ticket that `relais programme holders --json` lists as held is HOLD
+(`ticket claim live: <slug>/<id> / <session>`), whether or not any session wrote
+in the worktree. When relais cannot answer (not on PATH, failed or timed-out
+call, no `holds` list, a skipped claim of this ticket or its programme, an
+unexpected partial view) the worktree is UNKNOWN and stays. It is read once per
+audit and again right before the removal, after rereading the branch: a changed
+branch is HOLD.
+
 Right before each removal the sweep looks again: if a Claude session has its
 working directory inside the worktree the verdict becomes HOLD (`a live
 session works here`), and a removal whose check cannot be evaluated is
