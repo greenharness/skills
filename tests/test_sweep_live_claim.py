@@ -110,9 +110,9 @@ class TicketClaim(unittest.TestCase):
     """Full classify() and remove() of an idle fresh worktree on a ticket branch."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        root = Path(self.tmp.name).resolve()
+        self.scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(self.scratch.cleanup)
+        root = Path(self.scratch.name).resolve()
         self.repo = root / "r"
         self.repo.mkdir()
         sh(self.repo, "init", "-q", "-b", "main")
@@ -192,16 +192,17 @@ class TicketClaim(unittest.TestCase):
 
     def test_a_changed_branch_at_remove_is_refused(self):
         for switch, now in ((("switch", "-qc", "other"), "other"), (("switch", "-q", "--detach"), "None")):
-            with self.holders(answer()):
-                sweep._holders_cache.clear()
-                self.wt = self.worktree()
-                self.assertEqual(self.classify()[0], sweep.SWEEP, self.wt.reason)
-                sh(self.path, *switch)
-                self.assert_refused(sweep.HOLD, f"prog/p/t42 -> {now}")
-            sh(self.path, "switch", "-q", "prog/p/t42")
-            idle_since = time.time() - (sweep.MIN_IDLE_MINUTES + 5) * 60
-            os.utime(Path(sh(self.path, "rev-parse", "--absolute-git-dir")) / "logs" / "HEAD",
-                     (idle_since, idle_since))
+            with self.subTest(now=now):
+                with self.holders(answer()):
+                    sweep._holders_cache.clear()
+                    self.wt = self.worktree()
+                    self.assertEqual(self.classify()[0], sweep.SWEEP, self.wt.reason)
+                    sh(self.path, *switch)
+                    self.assert_refused(sweep.HOLD, f"prog/p/t42 -> {now}")
+                sh(self.path, "switch", "-q", "prog/p/t42")
+                idle_since = time.time() - (sweep.MIN_IDLE_MINUTES + 5) * 60
+                os.utime(Path(sh(self.path, "rev-parse", "--absolute-git-dir")) / "logs" / "HEAD",
+                         (idle_since, idle_since))
 
     def test_an_unreadable_branch_at_remove_is_refused(self):
         with self.holders(answer()):
@@ -222,9 +223,10 @@ class TicketClaim(unittest.TestCase):
             (answer(hold(ticket="t43"), hold(slug="q")), sweep.SWEEP),
         ]
         for given, verdict in cases:
-            sweep._holders_cache.clear()
-            with self.holders(given):
-                self.assertEqual(self.classify()[0], verdict, (given, self.wt.reason))
+            with self.subTest(given=given):
+                sweep._holders_cache.clear()
+                with self.holders(given):
+                    self.assertEqual(self.classify()[0], verdict, (given, self.wt.reason))
 
     def test_one_failed_call_and_one_log_line_for_two_worktrees(self):
         second = self.path.parent / "r-wt-y"
@@ -239,10 +241,21 @@ class TicketClaim(unittest.TestCase):
 
     def test_a_branch_that_is_not_a_tickets_makes_no_call(self):
         for branch in (None, "feat/x", "prog/p", "prog/p/t42/more"):
-            self.wt.branch = branch
-            with self.holders() as read:
-                self.assertIsNone(sweep.ticket_claim_gate(self.wt))
-            read.assert_not_called()
+            with self.subTest(branch=branch):
+                self.wt.branch = branch
+                with self.holders() as read:
+                    self.assertIsNone(sweep.ticket_claim_gate(self.wt))
+                read.assert_not_called()
+
+    def test_a_failed_call_logs_its_stderr_on_one_line(self):
+        def failing(args, stderr_sink=None, **_kwargs):
+            stderr_sink.append("relais: boom\nnext: try again")
+            return False, ""
+        with mock.patch.object(sweep.shutil, "which", return_value="/bin/relais"), \
+                mock.patch.object(sweep, "run", failing):
+            _, reason = sweep.ticket_claim_gate(self.wt)
+        self.assertEqual(reason, "claim check unavailable: relais holders: relais: boom next: try again")
+        self.assertEqual(len(sweep.LOG_FILE.read_text().splitlines()), 1)
 
     def test_every_unreadable_answer_is_unknown(self):
         cases = [
@@ -252,12 +265,13 @@ class TicketClaim(unittest.TestCase):
             ((True, "[]"), "no holds list"),
         ]
         with mock.patch.object(sweep.shutil, "which", return_value="/bin/relais"):
-            for result, cause in cases:
-                sweep._holders_cache.clear()
-                with mock.patch.object(sweep, "run", return_value=result):
-                    verdict, reason = sweep.ticket_claim_gate(self.wt)
-                self.assertEqual(verdict, sweep.UNKNOWN)
-                self.assertIn(cause, reason)
+            for outcome, cause in cases:
+                with self.subTest(outcome=outcome):
+                    sweep._holders_cache.clear()
+                    with mock.patch.object(sweep, "run", return_value=outcome):
+                        verdict, reason = sweep.ticket_claim_gate(self.wt)
+                    self.assertEqual(verdict, sweep.UNKNOWN)
+                    self.assertIn(cause, reason)
         sweep._holders_cache.clear()
         self.assertEqual(sweep.ticket_claim_gate(self.wt),
                          (sweep.UNKNOWN, "claim check unavailable: relais holders: relais not on PATH"))

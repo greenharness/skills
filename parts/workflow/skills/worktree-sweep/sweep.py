@@ -781,14 +781,15 @@ def read_holders() -> tuple[dict | None, str]:
     ok, out = run([relais, "programme", "holders", "--json"],
                   timeout=HOLDERS_TIMEOUT, stderr_sink=err)
     if not ok:
-        return None, (err[-1] if err and err[-1] else "holders failed or timed out")[:200]
+        cause = " ".join(err[-1].split()) if err else ""
+        return None, cause[:200] or "holders failed or timed out"
     try:
-        data = json.loads(out)
+        listing = json.loads(out)
     except ValueError:
         return None, "unreadable holders output"
-    if not isinstance(data, dict) or not isinstance(data.get("holds"), list):
+    if not isinstance(listing, dict) or not isinstance(listing.get("holds"), list):
         return None, "no holds list in holders output"
-    return data, ""
+    return listing, ""
 
 
 def holders(fresh: bool) -> tuple[dict | None, str]:
@@ -820,11 +821,11 @@ def ticket_claim_gate(wt: Worktree, fresh: bool = False) -> tuple[str, str] | No
     if branch is None:
         return None
     slug, ticket = branch.groups()
-    data, cause = holders(fresh)
-    if data is None:
+    listing, cause = holders(fresh)
+    if listing is None:
         return UNKNOWN, f"claim check unavailable: relais holders: {cause}"
     blind = ""
-    for hold in data["holds"]:
+    for hold in listing["holds"]:
         if not isinstance(hold, dict):
             blind = "a hold that is not an object"
             continue
@@ -839,12 +840,12 @@ def ticket_claim_gate(wt: Worktree, fresh: bool = False) -> tuple[str, str] | No
             holder = hold.get("holder")
             session = holder.get("id") if isinstance(holder, dict) else None
             return HOLD, f"ticket claim live: {slug}/{ticket} / {session or '?'}"
-    skipped = data.get("skipped") or []
+    skipped = listing.get("skipped") or []
     if not (isinstance(skipped, list) and all(isinstance(entry, str) for entry in skipped)):
         blind = "unreadable skipped list"
     elif any(names_ticket(entry, slug, ticket) for entry in skipped):
         blind = f"relais skipped the claims of {slug}/{ticket}"
-    partial = data.get("partial")
+    partial = listing.get("partial")
     if partial is not None:
         kind = partial.get("kind") if isinstance(partial, dict) else None
         if not (isinstance(kind, str) and kind in NORMAL_PARTIALS):
