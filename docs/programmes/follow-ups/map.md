@@ -66,6 +66,11 @@ passes the board's no-siblings flag, waiting on greenbelay t104's release; and
 worktree was removed after a board timeout, ready. t28 (re-run the sweep once
 the claim check answers) stays open and is helped by t31.
 
+2026-12-23: filed [t33](t33-sweep-removes-live-claimed-fresh-worktree.md)
+from relais fleet-orchestrator t62: the sweep removed a live ticket's
+worktree that had no commits yet ("HEAD on origin/main, nothing else
+held"), ready.
+
 ## Not yet specified
 
 - Nothing.
