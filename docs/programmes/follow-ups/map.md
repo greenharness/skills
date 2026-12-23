@@ -30,6 +30,7 @@ worth doing. Reached when no ticket here is open.
 
 - [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md): step 1d of `merge-when-green` accepts a clean head behind its base when no path overlaps, from greengate f96's option (a); filed 2026-12-23 from f96's leftovers, the `land` half is greengate f98.
 - [loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md): greenbelay's board calls a claim live for 8 h after its last refresh, but reads only the worktree record, and neither worktree removed after t32's board timeouts had one at that instant.
+- [main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md): Forgejo 15.0.11 behind a 120 s cut. A merge cut before the base ref moves is aborted (PR open, `main` unchanged); cut after, it stays merged. A 504 alone does not say which, and `greengate ship`'s read-back already handles both, so t34 stands. Not tested on the homelab forge: filed as a homelab follow-up, and the homelab httproute comment that says the merge always completes is filed there too.
 
 ## Handoff
 
@@ -41,6 +42,15 @@ t34's Resolution reopens only if a `greengate ship` there ends exit 13 after a
 the tag and installed-version check for greengate PR #842; and
 [main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md),
 whether Forgejo finishes a merge the gateway cuts at 120 s.
+
+2026-12-23, fold of main-condor (skills PR #160, merged as 7da04da): the
+answer is in its Resolution, and it is decided above. Filed from its leftovers:
+[poised-amulet](poised-amulet-test-the-merge-cut-windows-the-forge-did-not-cov.md),
+the two merge-cut windows the throwaway forge did not cover (a cut after the
+ref moves but before `post-receive` marks the pull request merged, and t24's
+405 retest); here. In the homelab map: woven-dragon, the wrong "always
+completes" comment in `httproute.yaml`; and exotic-star, a measured slow merge
+on the homelab forge, which needs a reviewed plan first.
 
 Note for t09 (left untouched): `git config --global greengate.ship.forgejo-merge`
 now reads `on`, but t09's handoff says it is unset. Nobody has checked whether
@@ -75,8 +85,8 @@ Open:
   check and stop the two `cv-f289` dev servers, ready.
 - [frank-jester](frank-jester-confirm-greengate-pr-842-is-in-the-installed-rel.md),
   the greengate release containing PR #842 and its installed version, ready.
-- [main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md),
-  whether Forgejo finishes a merge the gateway cuts at 120 s, ready.
+- [poised-amulet](poised-amulet-test-the-merge-cut-windows-the-forge-did-not-cov.md),
+  the two merge-cut windows the throwaway forge did not cover, ready.
 
 ## Not yet specified
 
