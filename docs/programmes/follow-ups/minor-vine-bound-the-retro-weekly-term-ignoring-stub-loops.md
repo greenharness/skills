@@ -1,0 +1,34 @@
++++
+type = "task"
+mode = "afk"
+status = "open"
+blocked_by = []
+repos = ["skills"]
++++
+# Bound the retro-weekly TERM-ignoring stub loops
+
+## Question
+
+The two tests in `tests/test_retro_weekly.py` that use a `claude` stub
+which ignores TERM (`test_term_with_a_claude_that_ignores_term_still_exits`
+and `test_a_claude_that_ignores_term_is_killed`) run stub loops over
+`sleep 1` with no bound. If the test runner itself is killed, no cleanup
+runs and the stub keeps looping forever: this is how pid 84358 was left
+behind on 2026-12-23 (see deft-cairn's Resolution). Bound both stub loops so
+they exit by themselves.
+
+## Look at
+
+- `tools/retro-weekly/retro-weekly`: the `kill -0 ... && kill -9` cleanup
+  path near lines 234-237 and 364-367.
+- `tests/test_retro_weekly.py` near lines 421 and 609: the two TERM-ignoring
+  tests and their `kill_pidfile` cleanups (added by commit 2599473).
+
+## Answer looks like
+
+- Each stub loop has an upper bound (an iteration count or a deadline) so the
+  stub exits on its own.
+- Both tests still pass: run `python -m pytest tests/test_retro_weekly.py`.
+- Killing the test runner mid-run (TERM, then KILL) leaves no stub process:
+  run the test, kill its runner, then list processes and find none left
+  with the stub's command line.
