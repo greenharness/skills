@@ -43,7 +43,9 @@ the installed `workflow` part and its two hand edits; and
 2026-12-23, fold of t32 (skills PR #149, merged as cd3dbdb): t32 closed.
 Two of the 19 removals after a board timeout hit a live claim (decisions
 f359, relais t62), both fresh worktrees at origin/main with no work lost;
-t30 and t33 stay open. Nothing filed: the answer's leftovers were none.
+t30 and t33 stay open. Filed from its leftovers:
+[loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md),
+which stale window the board used to call a claim live at removal.
 
 Open:
 - [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
@@ -64,6 +66,8 @@ Open:
   board's no-siblings flag, waiting on greenbelay t104's release.
 - [t34](t34-merge-limit-behind-120s-gateway.md), the merge limit behind the
   120 s gateway, a grilling ticket.
+- [loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md),
+  the stale window behind t32's live-claim call, ready.
 
 ## Not yet specified
 
