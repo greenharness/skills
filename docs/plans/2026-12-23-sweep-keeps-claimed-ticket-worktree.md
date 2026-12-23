@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t33-sweep-removes-live-claimed-fresh-worktree
 repos: [skills]
 adrs: []
@@ -126,5 +126,11 @@ gate, both at classify (`local_gates`) and right before removal (`remove()`):
 - implementation-review: approve-with-changes; fixed: phase tick, results, plan text, one-line stderr, names (50k, 73 s).
 - implementation-review: deliberate: `fresh` flag kept, the shape `live_claim` beside it already has; no decided code rules.
 - lang:python: approve-with-changes; fixed: `subTest` in table-driven tests (27k, 31 s).
+- Delta: implementation-review approve-with-changes, only the deliberate `fresh` flag left (42k, 72 s); lang:python approve (18k, 11 s).
+
+## Outcome
+
+Shipped as planned: a second claim gate in `sweep.py`. The installed sweep
+picks it up with the next skills release.
 
 <!-- panel: repos=skills reviewers=backend,lang:python,codex body-sha=57b5ca122563 -->
