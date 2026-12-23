@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t25-release-merge-when-green-clean-rounds
 repos: [skills, grh]
 adrs: []
@@ -73,18 +73,18 @@ installed copy, so sessions follow the new rule.
 
 ## Phases
 
-- [ ] Phase 1 — tag skills `v0.38.4` on `origin/main` (3e14a20, contains
+- [x] Phase 1 — tag skills `v0.38.4` on `origin/main` (3e14a20, contains
   2a684b9) with `amont land --tag`, once its Ubuntu check is green; read back
   the release assets. No file changes; the tag carries
   `parts/gate/skills/merge-when-green/SKILL.md`.
-- [ ] Phase 2 — in grh, one PR: `catalog.toml` (version and sha256),
+- [x] Phase 2 — in grh, one PR: `catalog.toml` (version and sha256),
   `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md` (`## v0.16.19`: the pin moves from v0.38.3
   to v0.38.4, what changed in `merge-when-green` and the other skills, and the
   `grh install` command that places it), and the pointer
   `docs/plans/2026-12-23-release-clean-round-rule.md`. `make check` and
   `make pins-check` pass; merge on green, tag `v0.16.19`, wait for the
   release and the Homebrew formula.
-- [ ] Phase 3 — `brew update`, `brew upgrade fredericrous/tap/grh`, check
+- [x] Phase 3 — `brew update`, `brew upgrade fredericrous/tap/grh`, check
   that `grh --version` prints 0.16.19 (stop if not), then
   `grh install greengate --yes`. A skipped file stops the phase and is
   reported; the `--replace` command grh suggests is not run. Compare the installed files with the tag; close `docs/programmes/follow-ups/t25-release-merge-when-green-clean-rounds.md`
@@ -99,23 +99,45 @@ installed copy, so sessions follow the new rule.
 - 2026-12-23 — only the `greengate` part is installed, because it holds
   `merge-when-green`, its installed files equal v0.38.3 (compared byte for
   byte), and the `workflow` part holds hand edits.
+- 2026-12-23 — grh skipped `tag-release/SKILL.md`, so Phase 3 stopped there
+  without `--replace`: another session had edited that installed file at 02:32
+  (skills PR #143, open). It keeps that edit and lacks v0.38.4's
+  `greengate ci wait` step until #143 is released and installed. The
+  `merge-when-green` file, which the ticket is about, was placed.
+- 2026-12-23 — the grh tag was landed from a checkout of the merge commit: the
+  first try was refused, because the audit gate reads the checkout's lockfile.
 
 ## Verification
 
 - Phase 1: `gh release view v0.38.4` → the skills tarball, four retro
-  tarballs and `SHA256SUMS` → pending
+  tarballs and `SHA256SUMS` → all six present; release run 51202946153 green;
+  the tarball's `merge-when-green` equals the tagged file.
 - Phase 2: `make pins-check` in grh → the v0.38.4 tarball matches the pin and
-  the catalog's lists; the release's Homebrew tap job → success, not
-  skipped → pending
-- Phase 3: `grh --version` before the install → 0.16.19; the install output
-  → no skipped file (a skip still exits 0); `grep -c "At most 3 rounds"` on
-  the installed skill → 0; `cmp` of all three skills with
-  `git show v0.38.4:parts/gate/skills/<name>/SKILL.md` → identical; step 2 names `greengate ci wait` and holds no poll loop;
-  the hashes of `worktree-task/SKILL.md` and `browser-check.md` → unchanged;
-  `git status` in the skills checkout → clean → pending
+  the catalog's lists → exit 0; `make check` → exit 0, 236 tests; grh PR #98
+  merged as 17fa1e4, tag `v0.16.19` on it; release run 51220958186 → success on
+  attempt 5 (GitHub had cancelled the x86 macOS job unstarted four times), its
+  Homebrew tap job → success, not skipped.
+- Phase 3: `grh --version` before the install → 0.16.19; the install output →
+  one skipped file, `tag-release` (see the Decision log); `grep -c "At most 3
+  rounds"` on the installed skill → 0; `cmp` with `v0.38.4` → identical for
+  `merge-when-green` and `relais-verified-push`, different for `tag-release`;
+  step 2 names `greengate ci wait` and holds no poll loop; hashes of all 435
+  installed skill and agent files before and after → only
+  `merge-when-green/SKILL.md` changed; `git status` in the skills checkout →
+  clean.
+
+## Implementation review
+
+- grh, round 1 (opus, 37k, 41 s): approve-with-changes; fixed: the changelog
+  says `greengate ci wait` needs greengate 6.22.0.
+- grh, delta (opus, 21k, 18 s): approve.
 
 ## Outcome
 
-Pending.
+skills v0.38.4 and grh v0.16.19 are released, and sessions now read the new
+step 1d. Not refreshed: the installed `tag-release`, and the `workflow` part,
+which holds hand edits. What surprised: grh still pins greengate 4.11.0, which
+has no `ci wait`, so a machine set up by grh alone gets skills that call a
+missing command.
 
 <!-- panel: repos=skills,grh reviewers=backend,lang:rust,tui,unix,codex body-sha=f88dbd3317cc -->
