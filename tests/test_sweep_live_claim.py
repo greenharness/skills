@@ -1,8 +1,10 @@
 """A worktree whose ticket claim is live is kept, by classify and by remove."""
+import contextlib
 import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -24,6 +26,49 @@ def owner(state):
     return {"session": "s-1", "name": "prog/t42", "state": state}
 
 
+STUB = "/stub/greenbelay"
+
+
+def timed_out(argv):
+    raise subprocess.TimeoutExpired(argv, 30)
+
+
+def undecodable(argv):
+    raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+
+def says(stdout, returncode=0, stderr=""):
+    return lambda argv: subprocess.CompletedProcess(argv, returncode, stdout, stderr)
+
+
+def shaped(primary, **row):
+    """A board whose one row is this repo, with the given fields."""
+    return says(json.dumps([{"repo": "r", "path": str(primary), **row}]))
+
+
+def unanswered(primary):
+    """(name, board process or None for a missing binary, expected cause)."""
+    bad = "unreadable board output"
+    absent = "no row for this repository"
+    return [
+        ("timeout", timed_out, "timed out"),
+        ("missing binary", None, "greenbelay not on PATH"),
+        ("non-zero exit", says("", 1, "warning: slow\n  kaput\n"), "warning: slow kaput"),
+        ("unparsable", says("not json"), bad),
+        ("undecodable", undecodable, bad),
+        ("top level not a list", says('{"worktrees": []}'), bad),
+        ("repo row not a dict", says('["r"]'), bad),
+        ("repo path not a string", says('[{"path": 7, "worktrees": []}]'), bad),
+        ("no worktrees field", shaped(primary), bad),
+        ("worktrees not a list", shaped(primary, worktrees={}), bad),
+        ("worktree row not a dict", shaped(primary, worktrees=["x"]), bad),
+        ("worktree path not a string", shaped(primary, worktrees=[{"path": 7}]), bad),
+        ("owner not a dict", shaped(primary, worktrees=[{"path": "/x", "owner": "me"}]), bad),
+        ("empty board", says("[]"), absent),
+        ("only another repo", shaped(primary.parent / "other", worktrees=[]), absent),
+    ]
+
+
 class LiveClaim(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -32,6 +77,7 @@ class LiveClaim(unittest.TestCase):
         self.repo.mkdir()
         sh(self.repo, "init", "-q", "-b", "main")
         write(self.repo, "a.txt", "one\n")
+        write(self.repo, "CLAUDE.md", "guide\n")
         sh(self.repo, "commit", "-qm", "base")
         self.path = root / "r-wt-x"
         sh(self.repo, "worktree", "add", "-q", "-b", "prog/p/t42", str(self.path))
@@ -76,11 +122,48 @@ class LiveClaim(unittest.TestCase):
         self.assertEqual(self.wt.verdict, sweep.HOLD)
         self.assertIn("ticket claim live: prog/t42 / s-1", self.wt.reason)
 
-    def test_stale_no_owner_and_unreadable_board_pass_the_gate(self):
-        for answer in [({self.path: owner("stale")}, ""), ({self.path: None}, ""), (None, "boom")]:
-            sweep._board_cache.clear()
-            with self.board(answer):
-                self.assertTrue(self.classify(), self.wt.reason)
+    def test_stale_and_no_owner_pass_the_gate(self):
+        answers = [({self.path: owner(s)}, "") for s in ("stale", "cleared", "gone")]
+        for answer in answers + [({self.path: None}, ""), ({}, "")]:
+            with self.subTest(answer=answer):
+                sweep._board_cache.clear()
+                with self.board(answer):
+                    self.assertTrue(self.classify(), self.wt.reason)
+
+    # (owner the board gives for this worktree, what the reason names)
+    UNTOLD = [(owner("unknown"), "owner state unknown"),
+              ({"state": "unknown", "record": "unreadable"}, "owner state unknown"),
+              ({"session": "s-1"}, "owner state missing"),
+              (owner(None), "owner state missing"),
+              (owner(7), "owner state missing"),
+              (owner([]), "owner state missing"),
+              (owner({}), "owner state missing"),
+              (owner("  "), "owner state missing"),
+              (owner("paused"), "owner state paused")]
+
+    def test_an_owner_the_board_cannot_tell_is_unknown_at_classify(self):
+        for given, cause in self.UNTOLD:
+            with self.subTest(given=given):
+                sweep._board_cache.clear()
+                with self.board(({self.path: given}, "")):
+                    self.assertFalse(self.classify())
+                self.assertEqual(self.wt.verdict, sweep.UNKNOWN)
+                self.assertEqual(self.wt.reason, f"claim check unavailable: r: {cause}")
+
+    def test_an_owner_the_board_cannot_tell_at_the_recheck_keeps_the_worktree(self):
+        for given, cause in self.UNTOLD:
+            with self.subTest(given=given):
+                sweep._board_cache.clear()
+                with self.board(({self.path: None}, ""), ({self.path: given}, "")), \
+                        mock.patch.object(sweep, "session_gate", return_value=({}, "")), \
+                        mock.patch.object(sweep, "record_removed") as removed:
+                    self.assertTrue(self.classify(), self.wt.reason)
+                    ok, why = sweep.remove(self.wt)
+                self.assertFalse(ok)
+                self.assertEqual(self.wt.verdict, sweep.UNKNOWN)
+                self.assertEqual(why, f"claim check unavailable: r: {cause}")
+                self.assertTrue(self.path.exists())
+                removed.assert_not_called()
 
     def test_remove_rechecks_without_the_cache(self):
         # classify saw no owner; a claim went live before the removal.
@@ -91,6 +174,66 @@ class LiveClaim(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("ticket claim live", why)
         self.assertTrue(self.path.exists())
+
+    @contextlib.contextmanager
+    def greenbelay(self, *processes):
+        """The real read_board and run(), with only the greenbelay process
+        faked: each call takes the next process, None meaning not on PATH."""
+        queue = list(processes)
+        real_run, real_which = subprocess.run, sweep.shutil.which
+
+        def which(name, *a, **k):
+            if name != "greenbelay":
+                return real_which(name, *a, **k)
+            if queue[0] is None:
+                queue.pop(0)
+                return None
+            return STUB
+
+        def run(argv, *a, **k):
+            return queue.pop(0)(argv) if argv[0] == STUB else real_run(argv, *a, **k)
+
+        with mock.patch.object(sweep.shutil, "which", side_effect=which), \
+                mock.patch.object(sweep.subprocess, "run", side_effect=run), \
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO):
+            yield
+        self.assertEqual(queue, [], "board calls not made")
+
+    def test_every_unanswered_board_is_unknown_at_classify(self):
+        for name, process, cause in unanswered(self.repo):
+            with self.subTest(name):
+                sweep._board_cache.clear()
+                self.wt.verdict, self.wt.reason = sweep.SWEEP, ""
+                with self.greenbelay(process):
+                    self.assertFalse(self.classify())
+                self.assertEqual(self.wt.verdict, sweep.UNKNOWN)
+                self.assertIn("claim check unavailable: r: ", self.wt.reason)
+                self.assertIn(cause, self.wt.reason)
+
+    def test_every_unanswered_board_at_the_recheck_keeps_the_worktree(self):
+        guidance = self.path / "CLAUDE.md"
+        guidance.write_text("edited\n")
+        self.wt.drop = ["CLAUDE.md"]
+        answered = shaped(self.repo, worktrees=[])
+        for name, process, cause in unanswered(self.repo):
+            with self.subTest(name):
+                sweep._board_cache.clear()
+                with self.greenbelay(answered, process), \
+                        mock.patch.object(sweep, "session_gate", return_value=({}, "")), \
+                        mock.patch.object(sweep, "record_removed") as removed, \
+                        mock.patch.object(sweep, "record_attempt") as attempt, \
+                        mock.patch.object(sweep, "release_watchman") as released:
+                    self.assertTrue(self.classify(), self.wt.reason)
+                    ok, why = sweep.remove(self.wt)
+                self.assertFalse(ok)
+                self.assertEqual(self.wt.verdict, sweep.UNKNOWN)
+                self.assertEqual(why, self.wt.reason)
+                self.assertIn("claim check unavailable: r: ", why)
+                self.assertIn(cause, why)
+                self.assertEqual(guidance.read_text(), "edited\n")
+                self.assertIn(f"worktree {self.path}\n", sh(self.repo, "worktree", "list", "--porcelain") + "\n")
+                for effect in (removed, attempt, released):
+                    effect.assert_not_called()
 
 
 def hold(slug="p", ticket="t42", session="s-9"):
@@ -134,7 +277,7 @@ class TicketClaim(unittest.TestCase):
             "START_CWD": None,
             "audit_snapshot": mock.Mock(return_value={}),
             "session_gate": mock.Mock(return_value=({}, "")),
-            "live_claim": mock.Mock(return_value=""),
+            "live_claim": mock.Mock(return_value=None),
         }
         for name, new in stubs.items():
             self.patch(sweep, name, new)
@@ -309,6 +452,13 @@ class ReadBoard(unittest.TestCase):
         self.assertEqual(cause, "")
         self.assertEqual(owners[self.wt]["state"], "live")
 
+    def test_answers_with_no_claim_are_not_failures(self):
+        for rows in ([], [{"branch": "remote", "owner": None}], [{"path": None, "owner": None}]):
+            out = json.dumps([{"repo": "r", "path": str(self.primary), "worktrees": rows}])
+            self.assertEqual(self.read(out), ({}, ""), rows)
+        owners, cause = self.read(self.board(self.primary, None))
+        self.assertEqual((owners, cause), ({self.wt: None}, ""))
+
     def test_push_snapshots_of_amont_and_greengate_are_recognised(self):
         for name in ("amont-push-62685-5e8e0026e30ef6e7", "greengate-push-62685-5e8e0026e30ef6e7"):
             m = sweep.AMONT_PUSH_RE.match(name)
@@ -316,9 +466,9 @@ class ReadBoard(unittest.TestCase):
             self.assertEqual(m.group(1), "62685")
         self.assertIsNone(sweep.AMONT_PUSH_RE.match("other-push-62685-5e8e0026e30ef6e7"))
 
-    def test_another_repo_path_is_ignored(self):
-        owners, _ = self.read(self.board(self.primary.parent / "other", owner("live")))
-        self.assertEqual(owners, {})
+    def test_another_repo_path_is_not_an_answer(self):
+        answer = self.read(self.board(self.primary.parent / "other", owner("live")))
+        self.assertEqual(answer, (None, "no row for this repository"))
 
     def test_unreadable_boards_name_a_cause(self):
         self.assertEqual(self.read("not json")[0], None)
@@ -332,8 +482,9 @@ class ReadBoard(unittest.TestCase):
         with mock.patch.object(sweep, "read_board", return_value=(None, "boom")) as rb, \
                 mock.patch.object(sweep, "log"), \
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as err:
-            self.assertEqual(sweep.live_claim(wt), "")
-            self.assertEqual(sweep.live_claim(wt), "")
+            expected = (sweep.UNKNOWN, "claim check unavailable: r: boom")
+            self.assertEqual(sweep.live_claim(wt), expected)
+            self.assertEqual(sweep.live_claim(wt), expected)
         self.assertEqual(rb.call_count, 1)
         self.assertEqual(err.getvalue().count("claim check unavailable: r: boom"), 1)
 

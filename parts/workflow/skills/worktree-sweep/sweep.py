@@ -693,10 +693,14 @@ def owns_toplevel(wt: Worktree) -> bool:
 # A worktree whose ticket holds a live relais claim is kept. `greenbelay board`
 # is the reader of relais's claims and their liveness; the sweep asks it (one
 # call per repo, cached for the classify pass) and matches worktrees by path. A
-# board that cannot be read never blocks and never sweeps by itself: it is
-# logged once per repo and the other gates decide.
+# board that gives no usable answer keeps the worktree as UNKNOWN: silence is
+# not "nobody holds it".
 BOARD_TIMEOUT = 30
-_board_cache: dict[Path, dict[Path, dict | None]] = {}
+# The owner states of `board --json` that hold no claim; `live` holds one, and
+# any other (`unknown`: an unreadable owner record) cannot say.
+OWNER_STATES_HOLDING_NOTHING = frozenset({"cleared", "gone", "stale"})
+BoardAnswer = tuple[dict[Path, dict | None] | None, str]
+_board_cache: dict[Path, BoardAnswer] = {}
 _board_lock = threading.Lock()                 # guards the two dicts only
 _board_repo_locks: dict[Path, threading.Lock] = {}
 
@@ -706,57 +710,94 @@ def _repo_lock(primary: Path) -> threading.Lock:
         return _board_repo_locks.setdefault(primary, threading.Lock())
 
 
-def read_board(primary: Path) -> tuple[dict[Path, dict | None] | None, str]:
+def parse_board(data: object, primary: Path) -> BoardAnswer:
+    """The owners of primary's worktrees from `board --json` output. Any shape
+    that could hide a claim is a cause, as is a board with no row for primary:
+    greenbelay prints [] for a repository it cannot resolve or read."""
+    def malformed(what: str) -> BoardAnswer:
+        return None, f"unreadable board output ({what})"
+
+    if not isinstance(data, list):
+        return malformed("not a list")
+    owners: dict[Path, dict | None] = {}
+    found = False
+    for repo in data:
+        if not isinstance(repo, dict) or not isinstance(repo.get("path", ""), str):
+            return malformed("bad repository row")
+        if "path" not in repo or Path(repo["path"]).resolve() != primary.resolve():
+            continue
+        rows = repo.get("worktrees")
+        if not isinstance(rows, list):
+            return malformed("no worktrees list")
+        found = True
+        for w in rows:
+            if not isinstance(w, dict):
+                return malformed("bad worktree row")
+            # A branch with no worktree (another repo's branch, a remote one)
+            # comes with no path: skip the row, not the whole board.
+            path, owner = w.get("path"), w.get("owner")
+            if path is None:
+                continue
+            if not isinstance(path, str):
+                return malformed("bad worktree path")
+            if owner is not None and not isinstance(owner, dict):
+                return malformed("bad owner")
+            owners[Path(path).resolve()] = owner
+    if not found:
+        return None, "no row for this repository"
+    return owners, ""
+
+
+def read_board(primary: Path) -> BoardAnswer:
     """({real worktree path: owner dict or None}, "") for the repo, or (None, cause)."""
     greenbelay = shutil.which("greenbelay")
     if greenbelay is None:
         return None, "greenbelay not on PATH"
     err: list[str] = []
-    ok, out = run([greenbelay, "board", "--repo", primary.name, "--json"],
-                  timeout=BOARD_TIMEOUT, stderr_sink=err)
-    if not ok:
-        return None, (err[-1] if err and err[-1] else "board failed or timed out")[:200]
     try:
-        data = json.loads(out)
-        owners = {}
-        for repo in data:
-            if Path(repo.get("path", "")).resolve() != primary.resolve():
-                continue
-            for w in repo.get("worktrees", []):
-                # A branch with no worktree (another repo's branch, a remote
-                # one) comes with no path: skip the row, not the whole board,
-                # or one such row turns the claim check off for the repo.
-                if not isinstance(w, dict) or not isinstance(w.get("path"), str):
-                    continue
-                owners[Path(w["path"]).resolve()] = w.get("owner")
-        return owners, ""
-    except (ValueError, TypeError, KeyError, AttributeError, OSError) as err:
-        return None, f"unreadable board output ({type(err).__name__})"
+        ok, out = run([greenbelay, "board", "--repo", primary.name, "--json"],
+                      timeout=BOARD_TIMEOUT, stderr_sink=err)
+        if not ok:
+            cause = " ".join(err[-1].split()) if err else ""
+            return None, cause[:200] or "board failed or timed out"
+        return parse_board(json.loads(out), primary)
+    except (ValueError, OSError) as failure:
+        return None, " ".join(f"unreadable board output ({type(failure).__name__}: {failure})".split())[:200]
 
 
-def live_claim(wt: "Worktree", fresh: bool = False) -> str:
-    """'<ticket> / <session>' when the worktree's ticket has a live claim, else ''.
-    fresh=True bypasses the per-repo cache (the re-check right before removal).
-    An unreadable board is cached as {} for the pass, so classify tries and
-    reports it once per repo; each fresh re-check reports its own failure.
-    Only the repo's own lock is held across the board call."""
+def live_claim(wt: "Worktree", fresh: bool = False) -> tuple[str, str] | None:
+    """The claim gate's (verdict, reason), or None when the board answered and
+    no claim on the worktree is live. An owner whose state the board could not
+    tell (`unknown`, missing, or a word the sweep does not know) is UNKNOWN too;
+    `cleared`, `gone` and `stale` owners hold nothing. fresh=True bypasses the per-repo cache
+    (the re-check right before removal). A failed read is cached like an answer,
+    so classify tries and reports it once per repo; each fresh re-check reports
+    its own failure. Only the repo's own lock is held across the board call."""
     with _repo_lock(wt.primary):
         with _board_lock:
-            owners = None if fresh else _board_cache.get(wt.primary)
-        if owners is None:
-            owners, cause = read_board(wt.primary)
-            if owners is None:
-                msg = f"claim check unavailable: {wt.primary.name}: {cause}"
+            answer = None if fresh else _board_cache.get(wt.primary)
+        if answer is None:
+            answer = read_board(wt.primary)
+            if answer[0] is None:
+                msg = f"claim check unavailable: {wt.primary.name}: {answer[1]}"
                 log(msg)
                 print(msg, file=sys.stderr)
-                owners = {}
             if not fresh:
                 with _board_lock:
-                    _board_cache[wt.primary] = owners
+                    _board_cache[wt.primary] = answer
+    owners, cause = answer
+    if owners is None:
+        return UNKNOWN, f"claim check unavailable: {wt.primary.name}: {cause}"
     owner = owners.get(wt.path.resolve())
-    if owner and owner.get("state") == "live":
-        return f"{owner.get('name') or 'ticket'} / {owner.get('session') or '?'}"
-    return ""
+    if owner is None:
+        return None
+    state = owner.get("state")
+    if state == "live":
+        return HOLD, f"ticket claim live: {owner.get('name') or 'ticket'} / {owner.get('session') or '?'}"
+    if isinstance(state, str) and state in OWNER_STATES_HOLDING_NOTHING:
+        return None
+    told = " ".join(state.split())[:40] if isinstance(state, str) and state.strip() else "missing"
+    return UNKNOWN, f"claim check unavailable: {wt.primary.name}: owner state {told}"
 
 
 # The second claim gate. The board's `owner` is greenbelay's per-worktree
@@ -900,8 +941,8 @@ def local_gates(wt: Worktree, repo: Repo) -> bool:
         return False
 
     claim = live_claim(wt)
-    if claim:
-        wt.verdict, wt.reason = HOLD, f"ticket claim live: {claim}"
+    if claim is not None:
+        wt.verdict, wt.reason = claim
         return False
 
     kept = ticket_claim_gate(wt)
@@ -1825,8 +1866,8 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
 
     # Same for a ticket claim taken since classify: never from the cache.
     claim = live_claim(wt, fresh=True)
-    if claim:
-        wt.verdict, wt.reason = HOLD, f"ticket claim live: {claim}"
+    if claim is not None:
+        wt.verdict, wt.reason = claim
         return False, wt.reason
 
     if not owns_toplevel(wt):
