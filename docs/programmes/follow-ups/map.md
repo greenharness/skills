@@ -59,8 +59,6 @@ Open:
   board's no-siblings flag, waiting on greenbelay t104's release.
 - [t32](t32-worktree-sweep-log-claim-unavailable-audit.md), whether a claimed
   worktree was removed after a board timeout, ready.
-- [t33](t33-sweep-removes-live-claimed-fresh-worktree.md), the sweep removed a
-  live ticket's fresh worktree, ready.
 - [t34](t34-merge-limit-behind-120s-gateway.md), the merge limit behind the
   120 s gateway, a grilling ticket.
 
