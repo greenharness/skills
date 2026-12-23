@@ -32,12 +32,13 @@ worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
-2026-12-23, fold of t27 (greengate PR #842, merged): t27 closed.
-`forgejo_merge_argv` gives a Forgejo merge 300 s and a 305 s process
-deadline; every other Forgejo call keeps 30 s. The homelab gateway cuts
-`/api/v1` at 120 s, so on that forge the merge gets 120 s. Filed from its
-leftovers: [t34](t34-merge-limit-behind-120s-gateway.md), the merge limit
-behind that gateway, a grilling ticket the drive decides.
+2026-12-23, fold of t25 (skills PR #147, merged as 65fd097): t25 closed.
+skills v0.38.4 and grh v0.16.19 are released, and the installed
+`merge-when-green` is byte-identical to v0.38.4. Filed from its leftovers:
+[t36](t36-refresh-installed-tag-release-after-pr-143.md), the installed
+`tag-release` after skills PR #143; [t37](t37-refresh-installed-workflow-part.md),
+the installed `workflow` part and its two hand edits; and
+[t38](t38-grh-greengate-pin-6-22-0.md), grh's greengate pin at 6.22.0 or later.
 
 Open:
 - [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
@@ -46,8 +47,6 @@ Open:
   `greengate.ship.forgejo-merge` has merged once.
 - [t22](t22-social-planner-verify-probe-timeouts.md), probe timeouts in
   social-planner's launcher, ready.
-- [t25](t25-release-merge-when-green-clean-rounds.md), the release and
-  installed-copy refresh, ready.
 - [t26](t26-forgejo-poll-recipe-real-forge-check.md), the poll against a
   real homelab PR, waiting on homelab t182's certificate renewal.
 - [t28](t28-worktree-sweep-after-t24.md), the worktree sweep re-run, ready;
