@@ -45,8 +45,11 @@ printed as `ORPHAN-UNOWNED pid <pid> <comm> <cwd>` and left running.
 A worktree whose ticket holds a live relais claim is HOLD (`ticket claim live:
 <ticket> / <session>`), read from `greenbelay board --repo <name> --json`'s
 `owner` (state `live`) and looked at again, uncached, right before the
-removal. A board that cannot be read is logged (`claim check unavailable`) and
-leaves the verdict to the other gates.
+removal. A board that gives no usable answer (greenbelay not on PATH, a failed
+or timed-out command, unparsable or malformed output, or no row for the
+repository) keeps the worktree as UNKNOWN (`claim check unavailable: <repo>:
+<cause>`), at classify and at that second look, and is logged. So a repository
+the board cannot resolve by name is held.
 
 A second gate asks relais itself, for a worktree on a `prog/<slug>/<id>`
 branch: a ticket that `relais programme holders --json` lists as held is HOLD
