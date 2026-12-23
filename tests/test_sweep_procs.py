@@ -269,6 +269,10 @@ class RemoveFlow(Base):
         no_claim = mock.patch.object(sweep, "live_claim", return_value="")
         no_claim.start()
         self.addCleanup(no_claim.stop)
+        # The fake worktree has no git: its branch is the one it was read with.
+        same_branch = mock.patch.object(sweep, "current_branch", return_value=(True, "b"))
+        same_branch.start()
+        self.addCleanup(same_branch.stop)
 
         def fake_run(args, **_kwargs):
             if "--show-toplevel" in args:
