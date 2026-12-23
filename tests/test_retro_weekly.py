@@ -251,6 +251,12 @@ class Sections(Retro):
         self.tools(flagged=self.flagged_doc(session_file), runs=None)
         self.assertIn("relais is not installed: relais h is blank.", self.report())
 
+    def test_greenlift_is_read_when_relais_is_absent(self):
+        session_file = self.transcript()
+        self.tools(flagged=self.flagged_doc(session_file), runs=None)
+        stub(self.stubs / "greenlift", "case \"$1\" in report) " + js(RUNS) + ";; esac\n")
+        self.assertNotIn("relais is not installed", self.report())
+
     def test_greenspotter_failure_names_exit_and_stderr(self):
         session_file = self.transcript()
         self.tools(flagged=self.flagged_doc(session_file), learn="")

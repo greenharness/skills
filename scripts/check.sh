@@ -12,7 +12,7 @@
 set -eu
 root=$(cd "${1:-$(dirname "$0")/..}" && pwd)
 
-PATTERN='daddyshome|/Users/|\.netrc|mtls|homelab|fredericrous/decisions|\bwork\.[a-z][a-z-]+|ADR-[0-9]{4}|~/\.claude/tools/|relais:begin'
+PATTERN='daddyshome|/Users/|\.netrc|mtls|homelab|fredericrous/decisions|\bwork\.[a-z][a-z-]+|ADR-[0-9]{4}|~/\.claude/tools/|relais:begin|greenlift:begin'
 rc=0
 for f in "$root/parts" "$root/README.md" "$root/LICENSE"; do
     [ -e "$f" ] || { echo "check: $f is missing" >&2; exit 2; }

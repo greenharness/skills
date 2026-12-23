@@ -83,8 +83,8 @@ mistake keeps the same name from one retro to the next:
   from relais's cause query
   (`docs/programmes/run-lessons/cause-counts.py --list-causes --class guidance`
   in the relais repository); the query takes the name without the prefix.
-  When `~/.local/state/relais/ledger.sqlite` does not exist, use no
-  `relais:` cause.
+  When neither `~/.local/state/greenlift/ledger.sqlite` nor
+  `~/.local/state/relais/ledger.sqlite` exists, use no `relais:` cause.
 - **An agent-behaviour cause** that no rule or reason names yet:
   `stops-before-verifying`, `skill-not-loaded`, `skill-misfired`,
   `pointer-missing`, `check-not-wired`, `rule-missing`, `stale-text`,
