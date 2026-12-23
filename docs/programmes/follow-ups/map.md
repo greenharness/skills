@@ -28,7 +28,7 @@ worth doing. Reached when no ticket here is open.
   runs only where Playwright 1.60.0 is cached; that gap is
   [t13](t13-browser-check-late-fault-test-in-ci.md).
 
-- [t34](t34-merge-when-green-accepts-behind-base-without-overlap.md): step 1d of `merge-when-green` accepts a clean head behind its base when no path overlaps, from greengate f96's option (a); filed 2026-12-23 from f96's leftovers, the `land` half is greengate f98.
+- [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md): step 1d of `merge-when-green` accepts a clean head behind its base when no path overlaps, from greengate f96's option (a); filed 2026-12-23 from f96's leftovers, the `land` half is greengate f98.
 
 ## Handoff
 
