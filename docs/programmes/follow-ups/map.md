@@ -29,6 +29,7 @@ worth doing. Reached when no ticket here is open.
   [t13](t13-browser-check-late-fault-test-in-ci.md).
 
 - [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md): step 1d of `merge-when-green` accepts a clean head behind its base when no path overlaps, from greengate f96's option (a); filed 2026-12-23 from f96's leftovers, the `land` half is greengate f98.
+- [loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md): greenbelay's board calls a claim live for 8 h after its last refresh, but reads only the worktree record, and neither worktree removed after t32's board timeouts had one at that instant.
 
 ## Handoff
 
@@ -66,8 +67,6 @@ Open:
   keeps the worktree, ready.
 - [t31](t31-worktree-sweep-board-no-siblings.md), the sweep passes the
   board's no-siblings flag, waiting on greenbelay t104's release.
-- [loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md),
-  the stale window behind t32's live-claim call, ready.
 - [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loops.md),
   bound the stub loops, ready.
 - [glib-falcon](glib-falcon-check-and-stop-two-stray-pnpm-dev-servers-in-cv.md),
