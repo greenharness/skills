@@ -557,15 +557,25 @@ AMONT_PUSH_RE = re.compile(r"^(?:amont|greengate)-push-(\d+)-[0-9a-f]{16}$")
 # (<state>/worktrees/<run>/task, <state>/verify/<run>/verify-base) and owns
 # its lifecycle: only relais can tell a dead run from a live one, so the
 # sweep never removes these -- it names the run and the command that does.
-RELAIS_STATE = Path(os.environ.get("RELAIS_STATE_DIR") or HOME / ".local" / "state" / "relais")
+# Both spellings are read (relais -> greenlift rename window, t34 step 1): each
+# tool's own env var, else its own default directory; a run under either is held.
+RELAIS_STATES = [
+    Path(os.environ.get("GREENLIFT_STATE_DIR") or HOME / ".local" / "state" / "greenlift"),
+    Path(os.environ.get("RELAIS_STATE_DIR") or HOME / ".local" / "state" / "relais"),
+]
 RELAIS_RUN_RE = re.compile(r"^run-[0-9a-f]+-[0-9a-f]+$")
 
 
 def relais_run_of(path: Path) -> str | None:
     """The relais run a worktree belongs to, if it lives in relais's state."""
-    try:
-        rel = path.resolve().relative_to(RELAIS_STATE.resolve())
-    except (ValueError, OSError):
+    rel = None
+    for state in RELAIS_STATES:
+        try:
+            rel = path.resolve().relative_to(state.resolve())
+            break
+        except (ValueError, OSError):
+            continue
+    if rel is None:
         return None
     parts = rel.parts
     if len(parts) >= 2 and parts[0] in {"worktrees", "verify"} and RELAIS_RUN_RE.match(parts[1]):
@@ -815,7 +825,7 @@ _holders_lock = threading.Lock()
 
 def read_holders() -> tuple[dict | None, str]:
     """(relais's holders answer, "") or (None, cause)."""
-    relais = shutil.which("relais")
+    relais = shutil.which("greenlift") or shutil.which("relais")
     if relais is None:
         return None, "relais not on PATH"
     err: list[str] = []

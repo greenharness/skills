@@ -454,10 +454,13 @@ time_to_done() {
   printf '[]' >"$work/ttd.r"
   relais_note=''
   older_r='relais is older than 0.62.0 (no report runs, schema 1): relais h is blank.'
-  if ! command -v relais >/dev/null 2>&1; then
+  # Both names of the tool are read (relais -> greenlift window): greenlift first.
+  router=greenlift
+  command -v greenlift >/dev/null 2>&1 || router=relais
+  if ! command -v "$router" >/dev/null 2>&1; then
     relais_note='relais is not installed: relais h is blank.'
   else
-    relais report runs --json --since "$window" >"$work/ttd.r" 2>"$work/err"
+    "$router" report runs --json --since "$window" >"$work/ttd.r" 2>"$work/err"
     rc=$?
     if [ "$rc" -eq 2 ]; then
       relais_note=$older_r

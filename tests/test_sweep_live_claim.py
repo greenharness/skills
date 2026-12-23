@@ -283,7 +283,7 @@ class TicketClaim(unittest.TestCase):
             self.patch(sweep, name, new)
         # Neither a real relais nor a real watchman is ever run.
         self.patch(sweep.shutil, "which",
-                   lambda n, *a, **k: None if n in ("relais", "watchman") else real_which(n, *a, **k))
+                   lambda n, *a, **k: None if n in ("relais", "greenlift", "watchman") else real_which(n, *a, **k))
         self.patch(sys, "stderr", io.StringIO())
 
     def patch(self, target, name, new):
