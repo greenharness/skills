@@ -79,10 +79,10 @@ gate, both at classify (`local_gates`) and right before removal (`remove()`):
 
 ## Phases
 
-- [ ] Phase 1 — the gate, its tests and its text:
+- [x] Phase 1 — the gate, its tests and its text:
   `parts/workflow/skills/worktree-sweep/sweep.py`,
   `parts/workflow/skills/worktree-sweep/SKILL.md`,
-  `tests/test_sweep_live_claim.py`
+  `tests/test_sweep_live_claim.py`, `tests/test_sweep_procs.py`
 
 ## Verification
 
@@ -100,5 +100,31 @@ gate, both at classify (`local_gates`) and right before removal (`remove()`):
 - Two ticket worktrees and one failing call: both are UNKNOWN, one call, one log
   line.
 - `scripts/check.sh`.
+
+## Decision log
+
+- 2026-12-23: a partial answer of any kind but `local_only` or `not_supported`
+  is UNKNOWN (round 2), and `skipped` entries match whatever the `repo_key`.
+- 2026-12-23: only a failed holders call is logged; other UNKNOWN causes show in
+  the verdict's reason.
+- 2026-12-23: `tests/test_sweep_procs.py` added to Phase 1: its fake worktree
+  needs a branch stub.
+
+## Verification results
+
+- New tests on the previous `sweep.py`: the claim tests error (the gate does
+  not exist). The behavioural red is the piloted run below.
+- Piloted run, fresh idle worktree, live claim: previous script `SWEEP`, new
+  script `hold ticket claim live`.
+- `scripts/check.sh`: exit 0, 308 tests OK.
+- Sweep tests with no `relais` on PATH: 103 run, OK, 1 skipped.
+- Dry run `--repo skills` with the board timing out: this ticket's worktree held
+  by its claim.
+
+## Implementation review
+
+- implementation-review: approve-with-changes; fixed: phase tick, results, plan text, one-line stderr, names (50k, 73 s).
+- implementation-review: deliberate: `fresh` flag kept, the shape `live_claim` beside it already has; no decided code rules.
+- lang:python: approve-with-changes; fixed: `subTest` in table-driven tests (27k, 31 s).
 
 <!-- panel: repos=skills reviewers=backend,lang:python,codex body-sha=57b5ca122563 -->
