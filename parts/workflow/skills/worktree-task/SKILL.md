@@ -816,7 +816,8 @@ If anything is in flight, say what it is and print no handoff line.
      `status = "standing"`, `+++`. An existing one without front matter
      gets the same three lines when you file into it.
    - Create the ticket with relais, which reserves its id on the remote
-     (ADR-0116). Never pick an id yourself, and never number from a tree:
+     before it writes the file. Never pick an id yourself, and never
+     number from a tree:
      ```bash
      relais programme new-ticket <slug> --name '<name>' --type task --mode afk [--due YYYY-MM-DD]
      ```
