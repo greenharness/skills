@@ -255,7 +255,9 @@ class Sections(Retro):
         session_file = self.transcript()
         self.tools(flagged=self.flagged_doc(session_file), runs=None)
         stub(self.stubs / "greenlift", "case \"$1\" in report) " + js(RUNS) + ";; esac\n")
-        self.assertNotIn("relais is not installed", self.report())
+        text = self.report()
+        self.assertNotIn("relais is not installed", text)
+        self.assertNotIn("relais report runs failed", text)
 
     def test_greenspotter_failure_names_exit_and_stderr(self):
         session_file = self.transcript()

@@ -23,11 +23,11 @@ class ReadsBothNames(unittest.TestCase):
         names = [p.name for p in sweep.RELAIS_STATES]
         self.assertEqual(names, ["greenlift", "relais"])
 
-    def test_either_env_var_names_the_state(self):
-        for var in ("GREENLIFT_STATE_DIR", "RELAIS_STATE_DIR"):
-            with self.subTest(var=var):
-                sweep = self.sweep_with({var: "/x/state"}, "/h")
-                self.assertEqual(sweep.RELAIS_STATES, [Path("/x/state")])
+    def test_each_env_var_moves_only_its_own_directory(self):
+        sweep = self.sweep_with({"GREENLIFT_STATE_DIR": "/x/g"}, "/h")
+        self.assertEqual(sweep.RELAIS_STATES, [Path("/x/g"), Path("/h/.local/state/relais")])
+        sweep = self.sweep_with({"RELAIS_STATE_DIR": "/x/r"}, "/h")
+        self.assertEqual(sweep.RELAIS_STATES, [Path("/h/.local/state/greenlift"), Path("/x/r")])
 
     def test_a_run_under_either_directory_is_recognised(self):
         sweep = self.sweep_with({}, "/h")
