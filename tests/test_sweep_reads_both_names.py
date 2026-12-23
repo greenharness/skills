@@ -38,5 +38,17 @@ class ReadsBothNames(unittest.TestCase):
         self.assertIsNone(sweep.relais_run_of(Path("/h/.local/state/other/worktrees/run-a-b/task")))
 
 
+    def test_holders_ask_greenlift_when_only_it_resolves(self):
+        sweep = self.sweep_with({}, "/h")
+        asked = []
+        def run(cmd, **kw):
+            asked.append(cmd[0])
+            return True, "{}"
+        which = lambda n, *a, **k: f"/bin/{n}" if n == "greenlift" else None
+        with mock.patch.object(sweep.shutil, "which", which), mock.patch.object(sweep, "run", run):
+            sweep.read_holders()
+        self.assertEqual(asked, ["/bin/greenlift"])
+
+
 if __name__ == "__main__":
     unittest.main()
