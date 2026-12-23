@@ -40,6 +40,11 @@ skills v0.38.4 and grh v0.16.19 are released, and the installed
 the installed `workflow` part and its two hand edits; and
 [t38](t38-grh-greengate-pin-6-22-0.md), grh's greengate pin at 6.22.0 or later.
 
+2026-12-23, fold of t32 (skills PR #149, merged as cd3dbdb): t32 closed.
+Two of the 19 removals after a board timeout hit a live claim (decisions
+f359, relais t62), both fresh worktrees at origin/main with no work lost;
+t30 and t33 stay open. Nothing filed: the answer's leftovers were none.
+
 Open:
 - [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
   2026-12-27.
@@ -57,8 +62,6 @@ Open:
   keeps the worktree, ready.
 - [t31](t31-worktree-sweep-board-no-siblings.md), the sweep passes the
   board's no-siblings flag, waiting on greenbelay t104's release.
-- [t32](t32-worktree-sweep-log-claim-unavailable-audit.md), whether a claimed
-  worktree was removed after a board timeout, ready.
 - [t34](t34-merge-limit-behind-120s-gateway.md), the merge limit behind the
   120 s gateway, a grilling ticket.
 
