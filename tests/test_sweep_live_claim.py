@@ -53,7 +53,7 @@ def unanswered(primary):
     return [
         ("timeout", timed_out, "timed out"),
         ("missing binary", None, "greenbelay not on PATH"),
-        ("non-zero exit", says("", 1, "kaput"), "kaput"),
+        ("non-zero exit", says("", 1, "warning: slow\n  kaput\n"), "warning: slow kaput"),
         ("unparsable", says("not json"), bad),
         ("undecodable", undecodable, bad),
         ("top level not a list", says('{"worktrees": []}'), bad),
@@ -123,10 +123,45 @@ class LiveClaim(unittest.TestCase):
         self.assertIn("ticket claim live: prog/t42 / s-1", self.wt.reason)
 
     def test_stale_and_no_owner_pass_the_gate(self):
-        for answer in [({self.path: owner("stale")}, ""), ({self.path: None}, ""), ({}, "")]:
-            sweep._board_cache.clear()
-            with self.board(answer):
-                self.assertTrue(self.classify(), self.wt.reason)
+        answers = [({self.path: owner(s)}, "") for s in ("stale", "cleared", "gone")]
+        for answer in answers + [({self.path: None}, ""), ({}, "")]:
+            with self.subTest(answer=answer):
+                sweep._board_cache.clear()
+                with self.board(answer):
+                    self.assertTrue(self.classify(), self.wt.reason)
+
+    # (owner the board gives for this worktree, what the reason names)
+    UNTOLD = [(owner("unknown"), "owner state unknown"),
+              ({"state": "unknown", "record": "unreadable"}, "owner state unknown"),
+              ({"session": "s-1"}, "owner state missing"),
+              (owner(None), "owner state missing"),
+              (owner(7), "owner state missing"),
+              (owner("  "), "owner state missing"),
+              (owner("paused"), "owner state paused")]
+
+    def test_an_owner_the_board_cannot_tell_is_unknown_at_classify(self):
+        for given, cause in self.UNTOLD:
+            with self.subTest(given=given):
+                sweep._board_cache.clear()
+                with self.board(({self.path: given}, "")):
+                    self.assertFalse(self.classify())
+                self.assertEqual(self.wt.verdict, sweep.UNKNOWN)
+                self.assertEqual(self.wt.reason, f"claim check unavailable: r: {cause}")
+
+    def test_an_owner_the_board_cannot_tell_at_the_recheck_keeps_the_worktree(self):
+        for given, cause in self.UNTOLD:
+            with self.subTest(given=given):
+                sweep._board_cache.clear()
+                with self.board(({self.path: None}, ""), ({self.path: given}, "")), \
+                        mock.patch.object(sweep, "session_gate", return_value=({}, "")), \
+                        mock.patch.object(sweep, "record_removed") as removed:
+                    self.assertTrue(self.classify(), self.wt.reason)
+                    ok, why = sweep.remove(self.wt)
+                self.assertFalse(ok)
+                self.assertEqual(self.wt.verdict, sweep.UNKNOWN)
+                self.assertEqual(why, f"claim check unavailable: r: {cause}")
+                self.assertTrue(self.path.exists())
+                removed.assert_not_called()
 
     def test_remove_rechecks_without_the_cache(self):
         # classify saw no owner; a claim went live before the removal.

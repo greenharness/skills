@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t30-worktree-sweep-unreadable-board-keeps
 repos: [skills]
 adrs: []
@@ -97,5 +97,22 @@ reported-once tests change to the new returns.
 
 - After merge, refresh `~/.claude/skills/worktree-sweep`; its `sweep.py` matches
   the merged one (`diff` is empty).
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes. high: an owner the board
+  reports as `unknown` (an unreadable owner record) still passed the gate;
+  fixed: `unknown`, missing or unrecognised owner states are UNKNOWN at both
+  checks, with tests that failed first. low: multi-line stderr; fixed.
+- lang:python (sonnet): approve-with-changes. low: flatten stderr, keep the
+  OSError message, annotate `parse_board`'s input; all fixed.
+- Healthy-board dry run: the live board took 46 s against the 30 s limit on
+  2026-12-23, so it was run on the board's real JSON replayed through a stub:
+  no `claim check unavailable`.
+
+## Outcome
+
+Shipped as planned, plus the owner-state case the review found. The installed
+`~/.claude/skills/worktree-sweep` is refreshed from the merged files.
 
 <!-- panel: repos=skills reviewers=backend,codex body-sha=68c5abe56145 -->

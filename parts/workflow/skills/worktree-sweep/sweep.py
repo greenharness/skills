@@ -696,6 +696,9 @@ def owns_toplevel(wt: Worktree) -> bool:
 # board that gives no usable answer keeps the worktree as UNKNOWN: silence is
 # not "nobody holds it".
 BOARD_TIMEOUT = 30
+# The owner states of `board --json` that hold no claim; `live` holds one, and
+# any other (`unknown`: an unreadable owner record) cannot say.
+OWNER_STATES_HOLDING_NOTHING = frozenset({"cleared", "gone", "stale"})
 BoardAnswer = tuple[dict[Path, dict | None] | None, str]
 _board_cache: dict[Path, BoardAnswer] = {}
 _board_lock = threading.Lock()                 # guards the two dicts only
@@ -707,7 +710,7 @@ def _repo_lock(primary: Path) -> threading.Lock:
         return _board_repo_locks.setdefault(primary, threading.Lock())
 
 
-def parse_board(data, primary: Path) -> BoardAnswer:
+def parse_board(data: object, primary: Path) -> BoardAnswer:
     """The owners of primary's worktrees from `board --json` output. Any shape
     that could hide a claim is a cause, as is a board with no row for primary:
     greenbelay prints [] for a repository it cannot resolve or read."""
@@ -755,15 +758,18 @@ def read_board(primary: Path) -> BoardAnswer:
         ok, out = run([greenbelay, "board", "--repo", primary.name, "--json"],
                       timeout=BOARD_TIMEOUT, stderr_sink=err)
         if not ok:
-            return None, (err[-1] if err and err[-1] else "board failed or timed out")[:200]
+            cause = " ".join(err[-1].split()) if err else ""
+            return None, cause[:200] or "board failed or timed out"
         return parse_board(json.loads(out), primary)
     except (ValueError, OSError) as failure:
-        return None, f"unreadable board output ({type(failure).__name__})"
+        return None, " ".join(f"unreadable board output ({type(failure).__name__}: {failure})".split())[:200]
 
 
 def live_claim(wt: "Worktree", fresh: bool = False) -> tuple[str, str] | None:
     """The claim gate's (verdict, reason), or None when the board answered and
-    no claim on the worktree is live. fresh=True bypasses the per-repo cache
+    no claim on the worktree is live. An owner whose state the board could not
+    tell (`unknown`, missing, or a word the sweep does not know) is UNKNOWN too;
+    `cleared`, `gone` and `stale` owners hold nothing. fresh=True bypasses the per-repo cache
     (the re-check right before removal). A failed read is cached like an answer,
     so classify tries and reports it once per repo; each fresh re-check reports
     its own failure. Only the repo's own lock is held across the board call."""
@@ -783,9 +789,15 @@ def live_claim(wt: "Worktree", fresh: bool = False) -> tuple[str, str] | None:
     if owners is None:
         return UNKNOWN, f"claim check unavailable: {wt.primary.name}: {cause}"
     owner = owners.get(wt.path.resolve())
-    if owner and owner.get("state") == "live":
+    if owner is None:
+        return None
+    state = owner.get("state")
+    if state == "live":
         return HOLD, f"ticket claim live: {owner.get('name') or 'ticket'} / {owner.get('session') or '?'}"
-    return None
+    if state in OWNER_STATES_HOLDING_NOTHING:
+        return None
+    told = " ".join(state.split())[:40] if isinstance(state, str) and state.strip() else "missing"
+    return UNKNOWN, f"claim check unavailable: {wt.primary.name}: owner state {told}"
 
 
 # The second claim gate. The board's `owner` is greenbelay's per-worktree

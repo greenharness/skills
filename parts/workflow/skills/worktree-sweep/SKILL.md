@@ -49,7 +49,9 @@ removal. A board that gives no usable answer (greenbelay not on PATH, a failed
 or timed-out command, unparsable or malformed output, or no row for the
 repository) keeps the worktree as UNKNOWN (`claim check unavailable: <repo>:
 <cause>`), at classify and at that second look, and is logged. So a repository
-the board cannot resolve by name is held.
+the board cannot resolve by name is held. An owner whose state the board cannot
+tell (`unknown`, missing, or a state the sweep does not know) is UNKNOWN too;
+a `cleared`, `gone` or `stale` owner holds nothing.
 
 A second gate asks relais itself, for a worktree on a `prog/<slug>/<id>`
 branch: a ticket that `relais programme holders --json` lists as held is HOLD
