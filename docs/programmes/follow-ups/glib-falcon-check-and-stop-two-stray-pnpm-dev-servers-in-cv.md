@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -35,3 +35,36 @@ and command again before any signal.
   alone and reported.
 - The Resolution names, for each pid, which of the two it was and the source
   of the leak.
+
+## Resolution
+
+gist: both pnpm dev servers were dead leftovers of session da7ba798; TERM stopped them and their children
+
+decided-by: agent (ADR-0080); reopen: set status = "open" in docs/programmes/follow-ups/glib-falcon-check-and-stop-two-stray-pnpm-dev-servers-in-cv.md
+
+Checked on 2026-12-23. Both matched before any signal: command
+`node /Users/fredericrous/.local/bin/pnpm dev --port 5199`, working directory
+`/private/tmp/cv-f289`, parent pid 1.
+
+| pid | `lstart` | which of the two | output |
+|---|---|---|---|
+| 85445 | `Sun Dec 20 11:40:10 2026` | the first `nohup` start | `/tmp/cv-dev.log` |
+| 80625 | `Sun Dec 20 11:43:30 2026` | the restart after the `vite.config.ts` edit | `/tmp/cv-dev2.log` |
+
+The start date is 2026-12-20, a day before the ticket's "about 2026-12-21".
+It is consistent with "up 2 days" at filing (the ticket landed on 2026-12-23
+at 11:24, under three days after either start), and the transcript's launch
+times match both pids to the second.
+
+**Source of the leak:** session `da7ba798-b724-4bbc-a4e4-5787c467d8f8` (run
+from the `decisions` repository) started each server as
+`(nohup pnpm dev --port 5199 > <log> 2>&1 &)`, so each was reparented to pid 1.
+It then ran `pkill -f "react-router dev --port 5199"`. The processes' command
+lines read `pnpm dev --port 5199` and
+`node …/@react-router/dev/bin.js dev --port 5199`, which that pattern does not
+match, so nothing was stopped. The session's last transcript entry is
+2026-12-20T10:48:16Z, and no process or session file of it remains.
+
+**Stopped:** TERM to each tree (the pnpm process, its react-router child and
+that child's esbuild). No KILL was needed. A later `ps` listed neither pid and
+no process naming `/private/tmp/cv-f289` or `port 5199`.
