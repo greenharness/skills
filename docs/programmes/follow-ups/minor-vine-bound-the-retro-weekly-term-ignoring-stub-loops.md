@@ -38,4 +38,5 @@ loops so they exit by themselves.
 - With the stub alive, KILL both the test runner and the `retro-weekly`
   script (including its watchdog subshell). Wait for the bound to expire,
   then list processes and find no stub left with its command line. A runner
-  killed alone is not enough: the script's own watchdog kills the stub.
+  killed alone is not enough: the script's own watchdog can kill the stub
+  (after 1 s in the second test, after 1200 s in the first).
