@@ -24,8 +24,13 @@ and command again before any signal.
 
 ## Answer looks like
 
-- Each pid is either stopped (TERM, then KILL if it persists) after its
-  start time and command match the seen values, or shown to belong to a live
-  session.
+- Before any signal, each pid is matched on all three: the command is
+  `pnpm dev --port 5199`, its working directory is `/private/tmp/cv-f289`,
+  and its start date from `ps -o lstart=` falls on or about 2026-12-21
+  (up 2 days on 2026-12-23). Record each pid's `lstart` value in the
+  Resolution.
+- Each matched pid is either stopped (TERM, then KILL if it persists), or
+  shown to belong to a live session. A pid that fails the match is left
+  alone and reported.
 - The Resolution names, for each pid, which of the two it was and the source
   of the leak.

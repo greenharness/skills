@@ -27,10 +27,14 @@ loops so they exit by themselves.
 
 ## Answer looks like
 
-- Each stub loop has an upper bound (an iteration count or a deadline) so the
-  stub exits on its own.
+- Each stub loop has an upper bound of at least 60 s (an iteration count or
+  a deadline), well above the tests' 20 s allowance, so the stub exits on its
+  own and does not satisfy the test by itself.
 - Both tests still pass: run `python3 -m unittest tests.test_retro_weekly -v`
   (the repository's configured runner is `python3 -m unittest discover -s tests -v`).
+- Both tests still fail when `kill -9` is removed from the path each one
+  covers (`tools/retro-weekly/retro-weekly` near lines 237 and 367), so the
+  tests keep guarding the KILL cleanup.
 - Killing the test runner mid-run (TERM, then KILL) leaves no stub process:
-  run the test, kill its runner, then list processes and find none left
-  with the stub's command line.
+  run the test, kill its runner, wait for the bound to expire, then list
+  processes and find none left with the stub's command line.
