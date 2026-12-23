@@ -824,13 +824,19 @@ If anything is in flight, say what it is and print no handoff line.
        `## Look at` and `## Answer looks like` from the line.
      - Exit 23: the remote cannot be reached and nothing was written. The
        line stays unfiled: append it back below.
-     - Exit 1: the remote refused the reservation. Report its stderr line,
-       and append the line back.
+     - Exit 8: the map is not open (`proposed`, `abandoned` or `done`) and
+       nothing was written. File into `docs/programmes/follow-ups/`
+       instead, or append the line back.
+     - Exit 1 (the remote refused, or no free id after 20 tries) or any
+       other nonzero exit: report its stderr line, and append the line
+       back.
    - Append each line not filed back to `inbox.md`, one `>>` each, then
      delete your own take and the leftovers you read, nothing else.
-     `relais programme check --with-ref origin/main <dir>` exits 0. A
-     ticket it reports as never allocated is renamed with
-     `relais programme rename-ticket <slug> <stem>`.
+     `relais programme check --with-ref origin/main <dir>` exits 0. An
+     `unverified` warning is not a pass: run
+     `git fetch origin '+refs/programmes/ids/*:refs/programmes/ids/*'`
+     and check again. A ticket it reports as never allocated is renamed
+     with `relais programme rename-ticket <slug> <stem>`.
 2. **Write the handoff** into the repository, never into memory or a file
    outside it.
    - **In a programme:** replace the map's `## Handoff` section (between
