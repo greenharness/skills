@@ -66,8 +66,6 @@ Open:
   keeps the worktree, ready.
 - [t31](t31-worktree-sweep-board-no-siblings.md), the sweep passes the
   board's no-siblings flag, waiting on greenbelay t104's release.
-- [t34](t34-merge-limit-behind-120s-gateway.md), the merge limit behind the
-  120 s gateway, a grilling ticket.
 - [loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md),
   the stale window behind t32's live-claim call, ready.
 - [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loops.md),
