@@ -131,6 +131,9 @@ installed copy, so sessions follow the new rule.
 - grh, round 1 (opus, 37k, 41 s): approve-with-changes; fixed: the changelog
   says `greengate ci wait` needs greengate 6.22.0.
 - grh, delta (opus, 21k, 18 s): approve.
+- skills, round 1 (opus, 29k, 34 s): approve-with-changes; Behaviour still
+  promises `tag-release` identical, deliberate: the approved text stays, the
+  Decision log holds the deviation.
 
 ## Outcome
 
