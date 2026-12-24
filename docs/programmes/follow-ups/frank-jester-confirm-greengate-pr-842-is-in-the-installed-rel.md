@@ -1,8 +1,8 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
-blocked_by = ["t35-merge-when-green-accepts-behind-base-without-overlap"]
+status = "closed"
+blocked_by = []
 repos = ["greengate"]
 +++
 # Confirm greengate PR 842 is in the installed release
@@ -30,14 +30,16 @@ commit and the version output.
 
 ## Resolution
 
-Held 2026-12-23, not resolved.
+gist: greengate PR #842 is released since v6.25.0, and the installed greengate 6.25.1 contains it.
 
-- greengate PR #842 merged as `c7463994db1169cf693de95b2b7ebc23d628879e`.
-  `git tag --contains` on it prints nothing; the newest tag is v6.24.0.
-- The installed version is `greengate 6.24.0` (`greengate --version`).
-- The release PR, greengate #852 (v6.25.0), was closed unmerged and
-  `chore/release-6.25.0` is gone from origin. greengate's `sage-coyote` ticket
-  holds any release carrying f98 until t35 of this map closes; t35 is open.
-- Once t35 closes, `sage-coyote` cuts the release. This ticket then only
-  checks that the tag contains `c7463994d`, installs it if the host still
-  reports 6.24.0, and records the version output.
+Checked on 2026-12-24:
+
+- PR #842 merged as `c7463994db1169cf693de95b2b7ebc23d628879e`.
+  `git tag --contains` on it lists v6.25.0, v6.25.1 and v6.25.2.
+- v6.25.0 is a tag with no GitHub release; v6.25.1 is the first published
+  release that carries the change, v6.25.2 the latest.
+- `greengate --version` on this host prints `greengate 6.25.1`
+  (`/usr/local/Cellar/greengate/6.25.1`).
+- The hold of 2026-12-23 waited for greengate's `sage-coyote`, which kept the
+  release back until t35 closed. The release went out first (greengate #864),
+  with f98 in it and t35 still open, so that wait no longer applies here.
