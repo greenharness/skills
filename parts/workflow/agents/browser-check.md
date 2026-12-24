@@ -94,8 +94,13 @@ once, close).
    refuses paths outside its workspace roots, `/tmp` included), so the image is
    saved and not attached to your context. Name files `<state>-<width>.<ext>`
    with the extension matching `format`: `jpeg` quality 80 when the shot is PR
-   evidence, `png` otherwise. Open one with `Read` only when a question needs
-   your eyes on it.
+   evidence, `png` otherwise. When the brief names a file (`pending-1120.png`),
+   take the shot with the `format` its extension says; never convert a shot
+   afterwards (`sips`, `convert`), and never delete one: a wrong shot is taken
+   again under the right name, which overwrites it. Any `rm` or `mv` you write
+   quotes each variable as `"${VAR:?}"`, so an empty one stops the command
+   instead of naming the wrong path. Open one with `Read` only when a question
+   needs your eyes on it.
    Then move them out of the tree: `mkdir -p
    ~/.claude/greenbelay/attestations/<sha> && mv .browser-check/<sha>/*
    ~/.claude/greenbelay/attestations/<sha>/`. Done when `ls .browser-check/<sha>`
