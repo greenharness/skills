@@ -269,6 +269,9 @@ class RemoveFlow(Base):
         no_claim = mock.patch.object(sweep, "live_claim", return_value=None)
         no_claim.start()
         self.addCleanup(no_claim.stop)
+        no_claim_now = mock.patch.object(sweep, "live_claim_now", return_value=None)
+        no_claim_now.start()
+        self.addCleanup(no_claim_now.stop)
         # The fake worktree has no git: its branch is the one it was read with.
         same_branch = mock.patch.object(sweep, "current_branch", return_value=(True, "b"))
         same_branch.start()
