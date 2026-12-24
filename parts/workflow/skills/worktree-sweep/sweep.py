@@ -557,15 +557,25 @@ AMONT_PUSH_RE = re.compile(r"^(?:amont|greengate)-push-(\d+)-[0-9a-f]{16}$")
 # (<state>/worktrees/<run>/task, <state>/verify/<run>/verify-base) and owns
 # its lifecycle: only relais can tell a dead run from a live one, so the
 # sweep never removes these -- it names the run and the command that does.
-RELAIS_STATE = Path(os.environ.get("RELAIS_STATE_DIR") or HOME / ".local" / "state" / "relais")
+# Both spellings are read (relais -> greenlift rename window, t34 step 1): each
+# tool's own env var, else its own default directory; a run under either is held.
+RELAIS_STATES = [
+    Path(os.environ.get("GREENLIFT_STATE_DIR") or HOME / ".local" / "state" / "greenlift"),
+    Path(os.environ.get("RELAIS_STATE_DIR") or HOME / ".local" / "state" / "relais"),
+]
 RELAIS_RUN_RE = re.compile(r"^run-[0-9a-f]+-[0-9a-f]+$")
 
 
 def relais_run_of(path: Path) -> str | None:
     """The relais run a worktree belongs to, if it lives in relais's state."""
-    try:
-        rel = path.resolve().relative_to(RELAIS_STATE.resolve())
-    except (ValueError, OSError):
+    rel = None
+    for state in RELAIS_STATES:
+        try:
+            rel = path.resolve().relative_to(state.resolve())
+            break
+        except (ValueError, OSError):
+            continue
+    if rel is None:
         return None
     parts = rel.parts
     if len(parts) >= 2 and parts[0] in {"worktrees", "verify"} and RELAIS_RUN_RE.match(parts[1]):
@@ -693,10 +703,14 @@ def owns_toplevel(wt: Worktree) -> bool:
 # A worktree whose ticket holds a live relais claim is kept. `greenbelay board`
 # is the reader of relais's claims and their liveness; the sweep asks it (one
 # call per repo, cached for the classify pass) and matches worktrees by path. A
-# board that cannot be read never blocks and never sweeps by itself: it is
-# logged once per repo and the other gates decide.
+# board that gives no usable answer keeps the worktree as UNKNOWN: silence is
+# not "nobody holds it".
 BOARD_TIMEOUT = 30
-_board_cache: dict[Path, dict[Path, dict | None]] = {}
+# The owner states of `board --json` that hold no claim; `live` holds one, and
+# any other (`unknown`: an unreadable owner record) cannot say.
+OWNER_STATES_HOLDING_NOTHING = frozenset({"cleared", "gone", "stale"})
+BoardAnswer = tuple[dict[Path, dict | None] | None, str]
+_board_cache: dict[Path, BoardAnswer] = {}
 _board_lock = threading.Lock()                 # guards the two dicts only
 _board_repo_locks: dict[Path, threading.Lock] = {}
 
@@ -706,57 +720,198 @@ def _repo_lock(primary: Path) -> threading.Lock:
         return _board_repo_locks.setdefault(primary, threading.Lock())
 
 
-def read_board(primary: Path) -> tuple[dict[Path, dict | None] | None, str]:
+def parse_board(data: object, primary: Path) -> BoardAnswer:
+    """The owners of primary's worktrees from `board --json` output. Any shape
+    that could hide a claim is a cause, as is a board with no row for primary:
+    greenbelay prints [] for a repository it cannot resolve or read."""
+    def malformed(what: str) -> BoardAnswer:
+        return None, f"unreadable board output ({what})"
+
+    if not isinstance(data, list):
+        return malformed("not a list")
+    owners: dict[Path, dict | None] = {}
+    found = False
+    for repo in data:
+        if not isinstance(repo, dict) or not isinstance(repo.get("path", ""), str):
+            return malformed("bad repository row")
+        if "path" not in repo or Path(repo["path"]).resolve() != primary.resolve():
+            continue
+        rows = repo.get("worktrees")
+        if not isinstance(rows, list):
+            return malformed("no worktrees list")
+        found = True
+        for w in rows:
+            if not isinstance(w, dict):
+                return malformed("bad worktree row")
+            # A branch with no worktree (another repo's branch, a remote one)
+            # comes with no path: skip the row, not the whole board.
+            path, owner = w.get("path"), w.get("owner")
+            if path is None:
+                continue
+            if not isinstance(path, str):
+                return malformed("bad worktree path")
+            if owner is not None and not isinstance(owner, dict):
+                return malformed("bad owner")
+            owners[Path(path).resolve()] = owner
+    if not found:
+        return None, "no row for this repository"
+    return owners, ""
+
+
+def read_board(primary: Path) -> BoardAnswer:
     """({real worktree path: owner dict or None}, "") for the repo, or (None, cause)."""
     greenbelay = shutil.which("greenbelay")
     if greenbelay is None:
         return None, "greenbelay not on PATH"
     err: list[str] = []
-    ok, out = run([greenbelay, "board", "--repo", primary.name, "--json"],
-                  timeout=BOARD_TIMEOUT, stderr_sink=err)
-    if not ok:
-        return None, (err[-1] if err and err[-1] else "board failed or timed out")[:200]
     try:
-        data = json.loads(out)
-        owners = {}
-        for repo in data:
-            if Path(repo.get("path", "")).resolve() != primary.resolve():
-                continue
-            for w in repo.get("worktrees", []):
-                # A branch with no worktree (another repo's branch, a remote
-                # one) comes with no path: skip the row, not the whole board,
-                # or one such row turns the claim check off for the repo.
-                if not isinstance(w, dict) or not isinstance(w.get("path"), str):
-                    continue
-                owners[Path(w["path"]).resolve()] = w.get("owner")
-        return owners, ""
-    except (ValueError, TypeError, KeyError, AttributeError, OSError) as err:
-        return None, f"unreadable board output ({type(err).__name__})"
+        ok, out = run([greenbelay, "board", "--repo", primary.name, "--json"],
+                      timeout=BOARD_TIMEOUT, stderr_sink=err)
+        if not ok:
+            cause = " ".join(err[-1].split()) if err else ""
+            return None, cause[:200] or "board failed or timed out"
+        return parse_board(json.loads(out), primary)
+    except (ValueError, OSError) as failure:
+        return None, " ".join(f"unreadable board output ({type(failure).__name__}: {failure})".split())[:200]
 
 
-def live_claim(wt: "Worktree", fresh: bool = False) -> str:
-    """'<ticket> / <session>' when the worktree's ticket has a live claim, else ''.
-    fresh=True bypasses the per-repo cache (the re-check right before removal).
-    An unreadable board is cached as {} for the pass, so classify tries and
-    reports it once per repo; each fresh re-check reports its own failure.
-    Only the repo's own lock is held across the board call."""
+def live_claim(wt: "Worktree", fresh: bool = False) -> tuple[str, str] | None:
+    """The claim gate's (verdict, reason), or None when the board answered and
+    no claim on the worktree is live. An owner whose state the board could not
+    tell (`unknown`, missing, or a word the sweep does not know) is UNKNOWN too;
+    `cleared`, `gone` and `stale` owners hold nothing. fresh=True bypasses the per-repo cache
+    (the re-check right before removal). A failed read is cached like an answer,
+    so classify tries and reports it once per repo; each fresh re-check reports
+    its own failure. Only the repo's own lock is held across the board call."""
     with _repo_lock(wt.primary):
         with _board_lock:
-            owners = None if fresh else _board_cache.get(wt.primary)
-        if owners is None:
-            owners, cause = read_board(wt.primary)
-            if owners is None:
-                msg = f"claim check unavailable: {wt.primary.name}: {cause}"
+            answer = None if fresh else _board_cache.get(wt.primary)
+        if answer is None:
+            answer = read_board(wt.primary)
+            if answer[0] is None:
+                msg = f"claim check unavailable: {wt.primary.name}: {answer[1]}"
                 log(msg)
                 print(msg, file=sys.stderr)
-                owners = {}
             if not fresh:
                 with _board_lock:
-                    _board_cache[wt.primary] = owners
+                    _board_cache[wt.primary] = answer
+    owners, cause = answer
+    if owners is None:
+        return UNKNOWN, f"claim check unavailable: {wt.primary.name}: {cause}"
     owner = owners.get(wt.path.resolve())
-    if owner and owner.get("state") == "live":
-        return f"{owner.get('name') or 'ticket'} / {owner.get('session') or '?'}"
-    return ""
+    if owner is None:
+        return None
+    state = owner.get("state")
+    if state == "live":
+        return HOLD, f"ticket claim live: {owner.get('name') or 'ticket'} / {owner.get('session') or '?'}"
+    if isinstance(state, str) and state in OWNER_STATES_HOLDING_NOTHING:
+        return None
+    told = " ".join(state.split())[:40] if isinstance(state, str) and state.strip() else "missing"
+    return UNKNOWN, f"claim check unavailable: {wt.primary.name}: owner state {told}"
+
+
+# The second claim gate. The board's `owner` is greenbelay's per-worktree
+# record, which does not exist when a ticket was claimed from another checkout,
+# so relais is also asked directly which tickets are held. Which claims count
+# (released, ended session, not refreshed) is relais's rule.
+HOLDERS_TIMEOUT = 10
+TICKET_BRANCH_RE = re.compile(r"prog/([^/]+)/([^/]+)")
+# A partial view of these kinds is the normal state of a machine with no shared
+# claim state, not a failure to read it.
+NORMAL_PARTIALS = {"local_only", "not_supported"}
+_holders_cache: list[tuple[dict | None, str]] = []   # one entry once read in a pass
+_holders_lock = threading.Lock()
+
+
+def read_holders() -> tuple[dict | None, str]:
+    """(relais's holders answer, "") or (None, cause)."""
+    relais = shutil.which("greenlift") or shutil.which("relais")
+    if relais is None:
+        return None, "relais not on PATH"
+    err: list[str] = []
+    ok, out = run([relais, "programme", "holders", "--json"],
+                  timeout=HOLDERS_TIMEOUT, stderr_sink=err)
+    if not ok:
+        cause = " ".join(err[-1].split()) if err else ""
+        return None, cause[:200] or "holders failed or timed out"
+    try:
+        listing = json.loads(out)
+    except ValueError:
+        return None, "unreadable holders output"
+    if not isinstance(listing, dict) or not isinstance(listing.get("holds"), list):
+        return None, "no holds list in holders output"
+    return listing, ""
+
+
+def holders(fresh: bool) -> tuple[dict | None, str]:
+    """read_holders, once per classify pass; a failure is cached as a failure.
+    fresh=True reads again and leaves the cache alone."""
+    with _holders_lock:
+        if not fresh and _holders_cache:
+            return _holders_cache[0]
+        answer = read_holders()
+        if answer[0] is None:
+            msg = f"claim check unavailable: relais holders: {answer[1]}"
+            log(msg)
+            print(msg, file=sys.stderr)
+        if not fresh:
+            _holders_cache.append(answer)
+        return answer
+
+
+def names_ticket(entry: str, slug: str, ticket: str) -> bool:
+    """True when a `skipped` entry is this ticket ('<repo_key>/<slug>/<id>') or
+    its programme ('<repo_key>/<slug> (<error>)'), whatever the repo_key."""
+    parts = entry.split(" (", 1)[0].split("/")
+    return parts[1:] in ([slug], [slug, ticket])
+
+
+def ticket_claim_gate(wt: Worktree, fresh: bool = False) -> tuple[str, str] | None:
+    """(verdict, reason) when relais's claims keep the worktree, else None."""
+    branch = TICKET_BRANCH_RE.fullmatch(wt.branch or "")
+    if branch is None:
+        return None
+    slug, ticket = branch.groups()
+    listing, cause = holders(fresh)
+    if listing is None:
+        return UNKNOWN, f"claim check unavailable: relais holders: {cause}"
+    blind = ""
+    for hold in listing["holds"]:
+        if not isinstance(hold, dict):
+            blind = "a hold that is not an object"
+            continue
+        resource = hold.get("resource")
+        held = resource.get("ticket") if isinstance(resource, dict) else None
+        if hold.get("kind") != "ticket" and held is None:
+            continue
+        if not (isinstance(held, dict) and isinstance(held.get("slug"), str)
+                and isinstance(held.get("id"), str)):
+            blind = "a ticket hold without slug and id"
+        elif (held["slug"], held["id"]) == (slug, ticket):
+            holder = hold.get("holder")
+            session = holder.get("id") if isinstance(holder, dict) else None
+            return HOLD, f"ticket claim live: {slug}/{ticket} / {session or '?'}"
+    skipped = listing.get("skipped") or []
+    if not (isinstance(skipped, list) and all(isinstance(entry, str) for entry in skipped)):
+        blind = "unreadable skipped list"
+    elif any(names_ticket(entry, slug, ticket) for entry in skipped):
+        blind = f"relais skipped the claims of {slug}/{ticket}"
+    partial = listing.get("partial")
+    if partial is not None:
+        kind = partial.get("kind") if isinstance(partial, dict) else None
+        if not (isinstance(kind, str) and kind in NORMAL_PARTIALS):
+            blind = f"partial answer ({kind or 'unreadable'})"
+    if blind:
+        return UNKNOWN, f"claim check unavailable: relais holders: {blind}"
+    return None
+
+
+def current_branch(path: Path) -> tuple[bool, str | None]:
+    """(read, branch checked out now); a detached HEAD is (True, None)."""
+    ok, ref = git(path, "rev-parse", "--symbolic-full-name", "HEAD")
+    if not ok or not ref:
+        return False, None
+    return True, None if ref == "HEAD" else ref.removeprefix("refs/heads/")
 
 
 def local_gates(wt: Worktree, repo: Repo) -> bool:
@@ -796,8 +951,13 @@ def local_gates(wt: Worktree, repo: Repo) -> bool:
         return False
 
     claim = live_claim(wt)
-    if claim:
-        wt.verdict, wt.reason = HOLD, f"ticket claim live: {claim}"
+    if claim is not None:
+        wt.verdict, wt.reason = claim
+        return False
+
+    kept = ticket_claim_gate(wt)
+    if kept:
+        wt.verdict, wt.reason = kept
         return False
 
     if not owns_toplevel(wt):
@@ -1716,13 +1876,26 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
 
     # Same for a ticket claim taken since classify: never from the cache.
     claim = live_claim(wt, fresh=True)
-    if claim:
-        wt.verdict, wt.reason = HOLD, f"ticket claim live: {claim}"
+    if claim is not None:
+        wt.verdict, wt.reason = claim
         return False, wt.reason
 
     if not owns_toplevel(wt):
         wt.verdict, wt.reason = UNKNOWN, NOT_OWN_TOPLEVEL
         return False, NOT_OWN_TOPLEVEL
+
+    # The branch decides which ticket is asked about, so it is read again.
+    read, branch = current_branch(wt.path)
+    if not read:
+        wt.verdict, wt.reason = UNKNOWN, "could not reread the branch"
+        return False, wt.reason
+    if branch != wt.branch:
+        wt.verdict, wt.reason = HOLD, f"branch changed since classify: {wt.branch} -> {branch}"
+        return False, wt.reason
+    kept = ticket_claim_gate(wt, fresh=True)
+    if kept:
+        wt.verdict, wt.reason = kept
+        return False, wt.reason
 
     if wt.drop:
         # Generated guidance edits (DROPPABLE_DIRTY), the only dirt the gates

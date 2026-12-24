@@ -266,9 +266,13 @@ class RemoveFlow(Base):
         self.wt = sweep.Worktree(path=self.path, primary=self.primary, branch="b", head="h")
         self.events = []
         # No ticket claim: the board is not the subject of these tests.
-        no_claim = mock.patch.object(sweep, "live_claim", return_value="")
+        no_claim = mock.patch.object(sweep, "live_claim", return_value=None)
         no_claim.start()
         self.addCleanup(no_claim.stop)
+        # The fake worktree has no git: its branch is the one it was read with.
+        same_branch = mock.patch.object(sweep, "current_branch", return_value=(True, "b"))
+        same_branch.start()
+        self.addCleanup(same_branch.stop)
 
         def fake_run(args, **_kwargs):
             if "--show-toplevel" in args:
@@ -579,7 +583,8 @@ class ClassifyForge(Base):
             wts.append(sweep.Worktree(path=path, primary=self.repo.path, branch="feat", head="h"))
         sweep.begin_audit()
         self.addCleanup(setattr, sweep, "_SNAPSHOT", None)
-        with mock.patch.object(sweep, "read_procs", return_value=table) as reader:
+        with mock.patch.object(sweep, "read_procs", return_value=table) as reader, \
+                mock.patch.object(sweep, "read_board", return_value=({}, "")):
             for wt in wts:
                 sweep.classify(wt, self.repo)
         self.assertEqual(reader.call_count, 1)

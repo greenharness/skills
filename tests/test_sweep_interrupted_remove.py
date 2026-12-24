@@ -41,6 +41,10 @@ class InterruptedRemove(unittest.TestCase):
             sweep.shutil, "which", side_effect=lambda name, *a, **k: None if name == "watchman" else real_which(name, *a, **k))
         no_watchman.start()
         self.addCleanup(no_watchman.stop)
+        # No ticket claim: the board is not the subject of these tests.
+        no_claim = mock.patch.object(sweep, "live_claim", return_value=None)
+        no_claim.start()
+        self.addCleanup(no_claim.stop)
 
     def tearDown(self):
         self.tmp.cleanup()

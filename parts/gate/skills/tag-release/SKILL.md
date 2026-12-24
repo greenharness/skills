@@ -78,6 +78,18 @@ Standing rule (see `~/.claude/CLAUDE.md` § Git hygiene): in repos where a `v*` 
    the push gates and the release audits on a snapshot of the tagged commit
    before git connects, pushes the tag, and reads it back. A bare tag push
    whose gates have not run is refused there (`push refused: … have not run on`).
+
+   **Which `<sha>`: the commit main's CI tested.** When the release lands
+   through a pull request merged with a merge commit, that is the PR's
+   **merge commit on the default branch** (`gh pr view <n> --json mergeCommit -q .mergeCommit.oid`),
+   never the release commit on the branch: no push-to-main run ever has the
+   branch commit as its head, so a release that checks main's CI for the
+   tagged commit waits and fails, and the tag is burned (relais v0.117.0,
+   2026-12-23). Check it is on the default branch's first-parent line before
+   tagging: `git rev-list --first-parent origin/<default> | grep -qx <sha>`.
+   A repository that releases by tagging a commit pushed straight to the
+   default branch tags that commit.
+
    ```bash
    git tag v<version> <sha>        # one command
    ```

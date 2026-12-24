@@ -28,26 +28,61 @@ worth doing. Reached when no ticket here is open.
   runs only where Playwright 1.60.0 is cached; that gap is
   [t13](t13-browser-check-late-fault-test-in-ci.md).
 
+- [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md): step 1d of `merge-when-green` accepts a clean head behind its base when no path overlaps, from greengate f96's option (a); filed 2026-12-23 from f96's leftovers, the `land` half is greengate f98.
+- [loyal-acorn](loyal-acorn-which-stale-window-the-board-used-for-a-claim-at.md): greenbelay's board calls a claim live for 8 h after its last refresh, but reads only the worktree record, and neither worktree removed after t32's board timeouts had one at that instant.
+- [main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md): Forgejo 15.0.11 behind a 120 s cut. A merge cut before the base ref moves is aborted (PR open, `main` unchanged); cut after, it stays merged. A 504 alone does not say which, and `greengate ship`'s read-back already handles both, so t34 stands. Not tested on the homelab forge: filed as a homelab follow-up, and the homelab httproute comment that says the merge always completes is filed there too.
+- [dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md): the `cv-f289` optimizeDeps change does not land. Its directory is gone on this host, so no diff survives to land; the ticket prunes the stale worktree record. `decided-by: agent (ADR-0080)`.
+- [t26](t26-forgejo-poll-recipe-real-forge-check.md): on the real homelab forge the installed `forgejo-recipes` poll prints one verdict per check, none lost or doubled: 47/47 on homelab PR #2426, 56/56 over two pages on PR #2434 with both failures named. The recipe does not change.
+
 ## Handoff
 
-2026-12-23, fold of t27 (greengate PR #842, merged): t27 closed.
-`forgejo_merge_argv` gives a Forgejo merge 300 s and a 305 s process
-deadline; every other Forgejo call keeps 30 s. The homelab gateway cuts
-`/api/v1` at 120 s, so on that forge the merge gets 120 s. Filed from its
-leftovers: [t34](t34-merge-limit-behind-120s-gateway.md), the merge limit
-behind that gateway, a grilling ticket the drive decides.
+2026-12-23, fold of t26 (skills PR #165, merged as 3fa88cd): t26 closed, its
+answer is in Decisions above. No leftovers.
+
+2026-12-23, fold of t34 (skills PR #155, merged as ef608cc): t34 closed with
+option b, `decided-by: agent (ADR-0080)`. greengate keeps its 300 s Forgejo
+merge limit; the homelab gateway stays at 120 s, the ceiling on that forge.
+t34's Resolution reopens only if a `greengate ship` there ends exit 13 after a
+504. Filed from its leftovers: [frank-jester](frank-jester-confirm-greengate-pr-842-is-in-the-installed-rel.md),
+the tag and installed-version check for greengate PR #842; and
+[main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md),
+whether Forgejo finishes a merge the gateway cuts at 120 s.
+
+2026-12-23, fold of main-condor (skills PR #160, merged as 7da04da): the
+answer is in its Resolution, and it is decided above. Filed from its leftovers:
+[poised-amulet](poised-amulet-test-the-merge-cut-windows-the-forge-did-not-cov.md),
+the two merge-cut windows the throwaway forge did not cover (a cut after the
+ref moves but before `post-receive` marks the pull request merged, and t24's
+405 retest); here. In the homelab map: woven-dragon, the wrong "always
+completes" comment in `httproute.yaml`; and exotic-star, a measured slow merge
+on the homelab forge, which needs a reviewed plan first.
+
+2026-12-23, fold of glib-falcon (skills PR #159, merged as 99ba2a4): both
+stray `pnpm dev --port 5199` servers in `cv-f289` (pids 85445 and 80625) were
+dead leftovers of session da7ba798, stopped with TERM. Filed from its
+leftovers: [primal-jelly](primal-jelly-find-out-why-the-skills-worktree-sweep-apply-did.md),
+why the skills worktree sweep `--apply` did not finish within 10 minutes; and
+[dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md),
+the stale `cv-f289` worktree record in customer-vision. customer-vision has no
+follow-ups map, so that ticket is filed here with `repos = ["customer-vision"]`.
+
+Note for t09 (left untouched): `git config --global greengate.ship.forgejo-merge`
+now reads `on`, but t09's handoff says it is unset. Nobody has checked whether
+a real Forgejo merge has gone through `greengate ship`; t09 stays held until one has.
 
 Open:
 - [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
   2026-12-27.
 - [t09](t09-merge-when-green-forgejo-ship.md), Forgejo stays manual until
   `greengate.ship.forgejo-merge` has merged once.
-- [t22](t22-social-planner-verify-probe-timeouts.md), probe timeouts in
-  social-planner's launcher, ready.
-- [t25](t25-release-merge-when-green-clean-rounds.md), the release and
-  installed-copy refresh, ready.
-- [t26](t26-forgejo-poll-recipe-real-forge-check.md), the poll against a
-  real homelab PR, waiting on homelab t182's certificate renewal.
+- [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md), step 1d
+  of `merge-when-green` accepts a clean head behind its base, ready.
+- [t36](t36-refresh-installed-tag-release-after-pr-143.md), the installed
+  `tag-release` after skills PR #143, ready.
+- [t37](t37-refresh-installed-workflow-part.md), the installed `workflow`
+  part and its two hand edits, ready.
+- [t38](t38-grh-greengate-pin-6-22-0.md), grh's greengate pin at 6.22.0 or
+  later, ready.
 - [t28](t28-worktree-sweep-after-t24.md), the worktree sweep re-run, ready;
   helped by t31.
 - [t29](t29-dotfiles-apply-after-pr-83.md), the first dotfiles apply,
@@ -56,12 +91,16 @@ Open:
   keeps the worktree, ready.
 - [t31](t31-worktree-sweep-board-no-siblings.md), the sweep passes the
   board's no-siblings flag, waiting on greenbelay t104's release.
-- [t32](t32-worktree-sweep-log-claim-unavailable-audit.md), whether a claimed
-  worktree was removed after a board timeout, ready.
-- [t33](t33-sweep-removes-live-claimed-fresh-worktree.md), the sweep removed a
-  live ticket's fresh worktree, ready.
-- [t34](t34-merge-limit-behind-120s-gateway.md), the merge limit behind the
-  120 s gateway, a grilling ticket.
+- [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loops.md),
+  bound the stub loops, ready.
+- [frank-jester](frank-jester-confirm-greengate-pr-842-is-in-the-installed-rel.md),
+  the greengate release containing PR #842 and its installed version, ready.
+- [poised-amulet](poised-amulet-test-the-merge-cut-windows-the-forge-did-not-cov.md),
+  the two merge-cut windows the throwaway forge did not cover, ready.
+- [primal-jelly](primal-jelly-find-out-why-the-skills-worktree-sweep-apply-did.md),
+  why the skills worktree sweep `--apply` did not finish, ready.
+- [dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md),
+  prune the stale `cv-f289` worktree record in customer-vision, ready.
 
 ## Not yet specified
 
