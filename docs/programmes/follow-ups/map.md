@@ -37,6 +37,10 @@ worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-24, fold of dreamy-barrel (skills PR #172, merged as 87c6cbf): dreamy-barrel
+closed. The stale `cv-f289` record was already gone from customer-vision, so the prune
+found nothing; the optimizeDeps change does not land (decided above). No leftovers.
+
 2026-12-24, fold of t28 (skills PR #170): t28 closed; the sweep removed
 `skills-wt-patchy`. No leftovers.
 
@@ -106,8 +110,6 @@ Open:
   the two merge-cut windows the throwaway forge did not cover, ready.
 - [primal-jelly](primal-jelly-find-out-why-the-skills-worktree-sweep-apply-did.md),
   why the skills worktree sweep `--apply` did not finish, ready.
-- [dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md),
-  prune the stale `cv-f289` worktree record in customer-vision, ready.
 
 ## Not yet specified
 
