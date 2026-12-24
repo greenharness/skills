@@ -68,7 +68,7 @@ function in the file keeps a `fresh` parameter.
 
 ## Phases
 
-- [ ] Phase 1 — split the functions, move the two callers in `remove()`, and
+- [x] Phase 1 — split the functions, move the two callers in `remove()`, and
   stub `live_claim_now` beside `live_claim` where tests stub it:
   `parts/workflow/skills/worktree-sweep/sweep.py`,
   `tests/test_sweep_live_claim.py`, `tests/test_sweep_interrupted_remove.py`,
@@ -104,8 +104,8 @@ the version before PR #168, so the copy also brings that merged change.
 
 ## Handoff
 
-2026-12-24, held before the implementation review. Phase 1 is written and
-committed, unreviewed: it is the kept candidate of the run below, applied by
+2026-12-24, held on the blocked relais run; the code is verified and reviewed. Phase 1 is written and
+committed: it is the kept candidate of the run below, applied by
 hand because relais took its edits out of the worktree when it blocked. relais run `run-66358a065274d-622d` ended `blocked`
 (`admission_wait_exhausted`): `scripts/check.sh` passed there, then the host
 slot line stalled for 1800 s before `py_compile` and the full `unittest` could
@@ -121,9 +121,20 @@ Observed on a byte-identical copy of the committed code, outside that run:
   output, three `prog/` worktrees past both gates. The board's real JSON was
   replayed through a stub (the live call took 30 s, at the sweep's limit).
 
-Next: verify the candidate (relais `kind: "verify"`, candidate
-`run-66358a065274d-622d`), then the ticket's Resolution, the implementation
-review with `lang:python`, the closing commit, the PR and the merge, then the
-installed copy. The worktree is `skills-wt-fiery-crow`.
+- after the run, on the committed tree: `scripts/check.sh` exits 0 (it compiles
+  `sweep.py` and runs the full suite: 320 tests in 463 s, at a host load near
+  170; `relais.toml` allows 120 s for it and 300 s for `unittest`).
+
+Next: the driver's call on the blocked run; then the ticket's Resolution, the
+closing commit, the PR and the merge, then the installed copy (it equals
+a435032, no hand edits). The worktree is `skills-wt-fiery-crow`.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes, 41k tokens, 36 s. No code
+  defect. medium: no full-suite result recorded; fixed, above. low: Phase 1
+  unticked; fixed.
+- lang:python (sonnet): approve-with-changes, 27k, 20 s. low: a `HoldersAnswer`
+  alias; deliberate: the spelled-out type predates this split.
 
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=7da4cf7d4869 -->
