@@ -33,8 +33,12 @@ worth doing. Reached when no ticket here is open.
 - [main-condor](main-condor-measure-whether-forgejo-finishes-a-merge-the-gat.md): Forgejo 15.0.11 behind a 120 s cut. A merge cut before the base ref moves is aborted (PR open, `main` unchanged); cut after, it stays merged. A 504 alone does not say which, and `greengate ship`'s read-back already handles both, so t34 stands. Not tested on the homelab forge: filed as a homelab follow-up, and the homelab httproute comment that says the merge always completes is filed there too.
 - [dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md): the `cv-f289` optimizeDeps change does not land. Its directory is gone on this host, so no diff survives to land; the ticket prunes the stale worktree record. `decided-by: agent (ADR-0080)`.
 - [t26](t26-forgejo-poll-recipe-real-forge-check.md): on the real homelab forge the installed `forgejo-recipes` poll prints one verdict per check, none lost or doubled: 47/47 on homelab PR #2426, 56/56 over two pages on PR #2434 with both failures named. The recipe does not change.
+- [t28](t28-worktree-sweep-after-t24.md): on 2026-12-24 the claim check answered for `skills` and the sweep removed one worktree, `skills-wt-patchy` (PR #168 merged at its head, owner gone). Under load the board still times out for other repositories until t31. `decided-by: agent (ADR-0080)`.
 
 ## Handoff
+
+2026-12-24, fold of t28 (skills PR #170): t28 closed; the sweep removed
+`skills-wt-patchy`. No leftovers.
 
 2026-12-24, t29 held: the live dotfiles checkout does not contain dotfiles PR
 #83 and its owning session is gone. Filed:
@@ -88,8 +92,6 @@ Open:
   part and its two hand edits, ready.
 - [t38](t38-grh-greengate-pin-6-22-0.md), grh's greengate pin at 6.22.0 or
   later, ready.
-- [t28](t28-worktree-sweep-after-t24.md), the worktree sweep re-run, ready;
-  helped by t31.
 - [t29](t29-dotfiles-apply-after-pr-83.md), the first dotfiles apply,
   waiting until the live checkout holds PR #83.
 - [t30](t30-worktree-sweep-unreadable-board-keeps.md), an unreadable board
