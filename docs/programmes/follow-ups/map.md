@@ -37,6 +37,10 @@ worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-24, held run of frank-jester: closed. greengate PR #842 is in v6.25.0
+and later, and 6.25.1 is installed here. That release also carries f98 while
+t35 is still open; greengate's `sage-coyote` records it.
+
 2026-12-24, fold of dreamy-barrel (skills PR #172, merged as 87c6cbf): dreamy-barrel
 closed. The stale `cv-f289` record was already gone from customer-vision, so the prune
 found nothing; the optimizeDeps change does not land (decided above). No leftovers.
@@ -104,8 +108,6 @@ Open:
   board's no-siblings flag, waiting on greenbelay t104's release.
 - [minor-vine](minor-vine-bound-the-retro-weekly-term-ignoring-stub-loops.md),
   bound the stub loops, ready.
-- [frank-jester](frank-jester-confirm-greengate-pr-842-is-in-the-installed-rel.md),
-  the greengate release containing PR #842 and its installed version, ready.
 - [poised-amulet](poised-amulet-test-the-merge-cut-windows-the-forge-did-not-cov.md),
   the two merge-cut windows the throwaway forge did not cover, ready.
 - [primal-jelly](primal-jelly-find-out-why-the-skills-worktree-sweep-apply-did.md),

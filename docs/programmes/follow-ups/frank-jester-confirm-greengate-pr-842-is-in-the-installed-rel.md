@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["greengate"]
 +++
@@ -30,3 +30,16 @@ commit and the version output.
 
 ## Resolution
 
+gist: greengate PR #842 is released since v6.25.0, and the installed greengate 6.25.1 contains it.
+
+Checked on 2026-12-24:
+
+- PR #842 merged as `c7463994db1169cf693de95b2b7ebc23d628879e`.
+  `git tag --contains` on it lists v6.25.0, v6.25.1 and v6.25.2.
+- v6.25.0 is a tag with no GitHub release; v6.25.1 is the first published
+  release that carries the change, v6.25.2 the latest.
+- `greengate --version` on this host prints `greengate 6.25.1`
+  (`/usr/local/Cellar/greengate/6.25.1`).
+- The hold of 2026-12-23 waited for greengate's `sage-coyote`, which kept the
+  release back until t35 closed. The release went out first (greengate #864),
+  with f98 in it and t35 still open, so that wait no longer applies here.
