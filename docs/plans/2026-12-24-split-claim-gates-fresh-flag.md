@@ -102,4 +102,27 @@ the version before PR #168, so the copy also brings that merged change.
   the claim gates. This covers the classify path only; the `_now` variants
   are covered by the tests.
 
+## Handoff
+
+2026-12-24, held before the implementation review. Phase 1 is written and
+committed. relais run `run-66358a065274d-622d` ended `blocked`
+(`admission_wait_exhausted`): `scripts/check.sh` passed there, then the host
+slot line stalled for 1800 s before `py_compile` and the full `unittest` could
+run. No check failed.
+
+Observed on the committed code, outside that run:
+- the `fresh` grep prints nothing and exits 1;
+- `tests/test_sweep_live_claim.py`: 27 tests pass;
+- mutation, `remove()` calling the cached variants: 27 failures, in the
+  re-check tests of both gates; `_now` variants writing a cache: the two new
+  tests fail;
+- dry run, `origin/main` against the new file, `--repo skills`: identical
+  output, three `prog/` worktrees past both gates. The board's real JSON was
+  replayed through a stub (the live call took 30 s, at the sweep's limit).
+
+Next: verify the candidate (relais `kind: "verify"`, candidate
+`run-66358a065274d-622d`), then the ticket's Resolution, the implementation
+review with `lang:python`, the closing commit, the PR and the merge, then the
+installed copy. The worktree is `skills-wt-fiery-crow`.
+
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=7da4cf7d4869 -->
