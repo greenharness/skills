@@ -36,6 +36,11 @@ worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-24, t29 held: the live dotfiles checkout does not contain dotfiles PR
+#83 and its owning session is gone. Filed:
+[shiny-eel](shiny-eel-decide-how-the-live-dotfiles-checkout-gets-past.md), how
+that checkout moves; t29 waits for it.
+
 2026-12-23, fold of t26 (skills PR #165, merged as 3fa88cd): t26 closed, its
 answer is in Decisions above. No leftovers.
 
