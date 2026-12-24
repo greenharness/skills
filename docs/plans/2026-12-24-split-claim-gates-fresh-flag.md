@@ -105,12 +105,13 @@ the version before PR #168, so the copy also brings that merged change.
 ## Handoff
 
 2026-12-24, held before the implementation review. Phase 1 is written and
-committed. relais run `run-66358a065274d-622d` ended `blocked`
+committed, unreviewed: it is the kept candidate of the run below, applied by
+hand because relais took its edits out of the worktree when it blocked. relais run `run-66358a065274d-622d` ended `blocked`
 (`admission_wait_exhausted`): `scripts/check.sh` passed there, then the host
 slot line stalled for 1800 s before `py_compile` and the full `unittest` could
 run. No check failed.
 
-Observed on the committed code, outside that run:
+Observed on a byte-identical copy of the committed code, outside that run:
 - the `fresh` grep prints nothing and exits 1;
 - `tests/test_sweep_live_claim.py`: 27 tests pass;
 - mutation, `remove()` calling the cached variants: 27 failures, in the
