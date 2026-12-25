@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/fiery-crow-split-the-fresh-flag-of-live-claim-and-ticket-cl
 repos: [skills]
 adrs: []
@@ -118,10 +118,13 @@ the version before PR #168, so the copy also brings that merged change.
 
 ## Implementation review
 
-- implementation-review (opus): approve-with-changes, 41k tokens, 36 s. No code
-  defect. medium: no full-suite result recorded; fixed, above. low: Phase 1
-  unticked; fixed.
-- lang:python (sonnet): approve-with-changes, 27k, 20 s. low: a `HoldersAnswer`
+- implementation-review (opus): approve on the rebased tree, no findings, 36k tokens, 18 s.
+  Before the rebase: approve-with-changes, 41k; missing suite result and phase tick, both fixed.
+- lang:python (sonnet): approve-with-changes, 28k, 16 s. low: a `HoldersAnswer`
   alias; deliberate: the spelled-out type predates this split.
+
+## Outcome
+
+Shipped as planned. No function in `sweep.py` takes a `fresh` flag.
 
 <!-- panel: repos=skills reviewers=backend,lang:python body-sha=7da4cf7d4869 -->
