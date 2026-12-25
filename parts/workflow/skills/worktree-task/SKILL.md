@@ -36,8 +36,16 @@ board into `head` or `tail` (greenbelay refuses that as `survey-trimmed`).
 - Exit 1 is the open decision: another unmerged board entry works the same
   branch or ticket, and the JSON lists it. Write one line per entry (what it
   is, the next action), read its plan or pull request, message that session
-  (`ListAgents`, `SendMessage`) or ask the person. Start again only when no
-  other session works this change.
+  or ask the person. Start again only when no other session works this change.
+- **Message the owner the board names, never a guess.** The board's
+  `owner: <name> / <id>` line (`.owner.name` in `--json`) is the
+  `SendMessage` address. Send only to a name `ListAgents` lists, pass
+  `notify_when_idle: true` so an exit is reported, and ask for a one-phrase
+  reply (`mine, on it` / `take it over` / `not mine`). Re-read the branch
+  tip before the message: a diagnosis made on an older commit may be stale.
+  No owner line, or an owner not listed: ask the person. On 2026-12-17 a
+  question went to a guessed session that then ended, and sat unread for
+  an hour while the board's owner line named the right one.
 - On any exit, read the board's "just landed" list: a commit there that
   already does this task means stop and tell the person. On exit 0 the verb
   matched no entry on this branch or ticket; a session on another branch doing
