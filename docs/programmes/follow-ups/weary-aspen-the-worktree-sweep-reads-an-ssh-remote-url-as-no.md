@@ -14,8 +14,12 @@ worktrees as UNKNOWN, `none unreachable -- refusing to guess`, while GitHub
 answered normally: PR 618 was closed and PR 640 open. The greenbelay origin is
 `ssh://git@github.com/greenharness/greenbelay.git`. `parse_remote` in
 `sweep.py` handles `http(s)://` and the scp form `git@host:owner/repo`; an
-`ssh://` URL falls into the scp branch, is split at its first colon, and gives
-an empty host, so the forge is `none`. Nothing is lost, but a greenbelay
+`ssh://` URL falls into the scp branch and is split at its first colon, so
+the host is `ssh` and the forge is `none` (owner and name still come out
+right). Measured by loading `parse_remote` and calling it:
+`ssh://git@github.com/o/r.git` and `ssh://git@github.com:22/o/r.git` both
+give `('none', 'o', 'r')`; `git@github.com:o/r.git` and the `https://` form
+give `github`. Nothing is lost, but a greenbelay
 worktree whose PR is merged and that fails the content gate is never swept.
 
 ## Look at
