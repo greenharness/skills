@@ -278,6 +278,7 @@ class TicketClaim(unittest.TestCase):
             "audit_snapshot": mock.Mock(return_value={}),
             "session_gate": mock.Mock(return_value=({}, "")),
             "live_claim": mock.Mock(return_value=None),
+            "live_claim_now": mock.Mock(return_value=None),
         }
         for name, new in stubs.items():
             self.patch(sweep, name, new)
@@ -487,6 +488,28 @@ class ReadBoard(unittest.TestCase):
             self.assertEqual(sweep.live_claim(wt), expected)
         self.assertEqual(rb.call_count, 1)
         self.assertEqual(err.getvalue().count("claim check unavailable: r: boom"), 1)
+
+    def assert_read_and_reported_twice(self, gate, reader, reason):
+        sweep._board_cache.clear()
+        sweep._holders_cache.clear()
+        wt = sweep.Worktree(path=self.wt, primary=self.primary, branch="prog/p/t42", head="h")
+        with mock.patch.object(sweep, reader, return_value=(None, "boom")) as read, \
+                mock.patch.object(sweep, "log") as log, \
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(gate(wt), (sweep.UNKNOWN, reason))
+            self.assertEqual(gate(wt), (sweep.UNKNOWN, reason))
+        self.assertEqual(read.call_count, 2)
+        self.assertEqual(log.call_args_list, [mock.call(reason)] * 2)
+        self.assertEqual(err.getvalue(), f"{reason}\n" * 2)
+        self.assertEqual((sweep._board_cache, sweep._holders_cache), ({}, []))
+
+    def test_live_claim_now_rereads_and_caches_nothing(self):
+        self.assert_read_and_reported_twice(
+            sweep.live_claim_now, "read_board", "claim check unavailable: r: boom")
+
+    def test_ticket_claim_gate_now_rereads_and_caches_nothing(self):
+        self.assert_read_and_reported_twice(
+            sweep.ticket_claim_gate_now, "read_holders", "claim check unavailable: relais holders: boom")
 
 
 if __name__ == "__main__":

@@ -775,26 +775,43 @@ def read_board(primary: Path) -> BoardAnswer:
         return None, " ".join(f"unreadable board output ({type(failure).__name__}: {failure})".split())[:200]
 
 
-def live_claim(wt: "Worktree", fresh: bool = False) -> tuple[str, str] | None:
+def read_board_reporting(primary: Path) -> BoardAnswer:
+    """read_board, with a failure logged and printed."""
+    answer = read_board(primary)
+    if answer[0] is None:
+        msg = f"claim check unavailable: {primary.name}: {answer[1]}"
+        log(msg)
+        print(msg, file=sys.stderr)
+    return answer
+
+
+def live_claim(wt: "Worktree") -> tuple[str, str] | None:
+    """board_verdict on the board read once per repo, for classify. A failed
+    read is cached like an answer, so it is tried and reported once per repo.
+    Only the repo's own lock is held across the board call."""
+    with _repo_lock(wt.primary):
+        with _board_lock:
+            answer = _board_cache.get(wt.primary)
+        if answer is None:
+            answer = read_board_reporting(wt.primary)
+            with _board_lock:
+                _board_cache[wt.primary] = answer
+    return board_verdict(wt, answer)
+
+
+def live_claim_now(wt: "Worktree") -> tuple[str, str] | None:
+    """board_verdict on a new read, for the re-check right before removal; the
+    cache is neither read nor written. Holds the repo's lock across the call."""
+    with _repo_lock(wt.primary):
+        answer = read_board_reporting(wt.primary)
+    return board_verdict(wt, answer)
+
+
+def board_verdict(wt: "Worktree", answer: BoardAnswer) -> tuple[str, str] | None:
     """The claim gate's (verdict, reason), or None when the board answered and
     no claim on the worktree is live. An owner whose state the board could not
     tell (`unknown`, missing, or a word the sweep does not know) is UNKNOWN too;
-    `cleared`, `gone` and `stale` owners hold nothing. fresh=True bypasses the per-repo cache
-    (the re-check right before removal). A failed read is cached like an answer,
-    so classify tries and reports it once per repo; each fresh re-check reports
-    its own failure. Only the repo's own lock is held across the board call."""
-    with _repo_lock(wt.primary):
-        with _board_lock:
-            answer = None if fresh else _board_cache.get(wt.primary)
-        if answer is None:
-            answer = read_board(wt.primary)
-            if answer[0] is None:
-                msg = f"claim check unavailable: {wt.primary.name}: {answer[1]}"
-                log(msg)
-                print(msg, file=sys.stderr)
-            if not fresh:
-                with _board_lock:
-                    _board_cache[wt.primary] = answer
+    `cleared`, `gone` and `stale` owners hold nothing."""
     owners, cause = answer
     if owners is None:
         return UNKNOWN, f"claim check unavailable: {wt.primary.name}: {cause}"
@@ -843,20 +860,28 @@ def read_holders() -> tuple[dict | None, str]:
     return listing, ""
 
 
-def holders(fresh: bool) -> tuple[dict | None, str]:
-    """read_holders, once per classify pass; a failure is cached as a failure.
-    fresh=True reads again and leaves the cache alone."""
+def read_holders_reporting() -> tuple[dict | None, str]:
+    """read_holders, with a failure logged and printed."""
+    answer = read_holders()
+    if answer[0] is None:
+        msg = f"claim check unavailable: relais holders: {answer[1]}"
+        log(msg)
+        print(msg, file=sys.stderr)
+    return answer
+
+
+def holders() -> tuple[dict | None, str]:
+    """read_holders, once per classify pass; a failure is cached as a failure."""
     with _holders_lock:
-        if not fresh and _holders_cache:
-            return _holders_cache[0]
-        answer = read_holders()
-        if answer[0] is None:
-            msg = f"claim check unavailable: relais holders: {answer[1]}"
-            log(msg)
-            print(msg, file=sys.stderr)
-        if not fresh:
-            _holders_cache.append(answer)
-        return answer
+        if not _holders_cache:
+            _holders_cache.append(read_holders_reporting())
+        return _holders_cache[0]
+
+
+def holders_now() -> tuple[dict | None, str]:
+    """A new read_holders that neither reads nor writes the cache."""
+    with _holders_lock:
+        return read_holders_reporting()
 
 
 def names_ticket(entry: str, slug: str, ticket: str) -> bool:
@@ -866,13 +891,27 @@ def names_ticket(entry: str, slug: str, ticket: str) -> bool:
     return parts[1:] in ([slug], [slug, ticket])
 
 
-def ticket_claim_gate(wt: Worktree, fresh: bool = False) -> tuple[str, str] | None:
-    """(verdict, reason) when relais's claims keep the worktree, else None."""
+def ticket_of(wt: Worktree) -> tuple[str, str] | None:
+    """(slug, id) of a `prog/<slug>/<id>` branch, else None."""
     branch = TICKET_BRANCH_RE.fullmatch(wt.branch or "")
-    if branch is None:
-        return None
-    slug, ticket = branch.groups()
-    listing, cause = holders(fresh)
+    return None if branch is None else (branch[1], branch[2])
+
+
+def ticket_claim_gate(wt: Worktree) -> tuple[str, str] | None:
+    """holders_verdict on the cached listing; no call for a non-ticket branch."""
+    ticket = ticket_of(wt)
+    return None if ticket is None else holders_verdict(*ticket, holders())
+
+
+def ticket_claim_gate_now(wt: Worktree) -> tuple[str, str] | None:
+    """holders_verdict on a new listing; no call for a non-ticket branch."""
+    ticket = ticket_of(wt)
+    return None if ticket is None else holders_verdict(*ticket, holders_now())
+
+
+def holders_verdict(slug: str, ticket: str, answer: tuple[dict | None, str]) -> tuple[str, str] | None:
+    """(verdict, reason) when relais's claims keep the ticket, else None."""
+    listing, cause = answer
     if listing is None:
         return UNKNOWN, f"claim check unavailable: relais holders: {cause}"
     blind = ""
@@ -1875,7 +1914,7 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
         return False, why
 
     # Same for a ticket claim taken since classify: never from the cache.
-    claim = live_claim(wt, fresh=True)
+    claim = live_claim_now(wt)
     if claim is not None:
         wt.verdict, wt.reason = claim
         return False, wt.reason
@@ -1892,7 +1931,7 @@ def remove(wt: Worktree, prune_branch: bool = False) -> tuple[bool, str]:
     if branch != wt.branch:
         wt.verdict, wt.reason = HOLD, f"branch changed since classify: {wt.branch} -> {branch}"
         return False, wt.reason
-    kept = ticket_claim_gate(wt, fresh=True)
+    kept = ticket_claim_gate_now(wt)
     if kept:
         wt.verdict, wt.reason = kept
         return False, wt.reason
