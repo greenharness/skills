@@ -102,32 +102,19 @@ the version before PR #168, so the copy also brings that merged change.
   the claim gates. This covers the classify path only; the `_now` variants
   are covered by the tests.
 
-## Handoff
+## Verification results
 
-2026-12-24, held on the blocked relais run; the code is verified and reviewed. Phase 1 is written and
-committed: it is the kept candidate of the run below, applied by
-hand because relais took its edits out of the worktree when it blocked. relais run `run-66358a065274d-622d` ended `blocked`
-(`admission_wait_exhausted`): `scripts/check.sh` passed there, then the host
-slot line stalled for 1800 s before `py_compile` and the full `unittest` could
-run. No check failed.
-
-Observed on a byte-identical copy of the committed code, outside that run:
-- the `fresh` grep prints nothing and exits 1;
-- `tests/test_sweep_live_claim.py`: 27 tests pass;
-- mutation, `remove()` calling the cached variants: 27 failures, in the
-  re-check tests of both gates; `_now` variants writing a cache: the two new
-  tests fail;
-- dry run, `origin/main` against the new file, `--repo skills`: identical
-  output, three `prog/` worktrees past both gates. The board's real JSON was
-  replayed through a stub (the live call took 30 s, at the sweep's limit).
-
-- after the run, on the committed tree: `scripts/check.sh` exits 0 (it compiles
-  `sweep.py` and runs the full suite: 320 tests in 463 s, at a host load near
-  170; `relais.toml` allows 120 s for it and 300 s for `unittest`).
-
-Next: the driver's call on the blocked run; then the ticket's Resolution, the
-closing commit, the PR and the merge, then the installed copy (it equals
-a435032, no hand edits). The worktree is `skills-wt-fiery-crow`.
+- `scripts/check.sh` on the branch rebased onto `ee3096e`: exit 0, 320 tests OK in 157 s.
+- `grep` for `fresh: bool` or `fresh=` in `sweep.py`: no match.
+- Mutation, before the rebase (`sweep.py` did not move on main): `remove()` calling
+  the cached variants gives 27 failures in the re-check tests of both gates;
+  `_now` variants writing a cache fail the two new tests.
+- Dry run, `origin/main` against the new file, `--repo skills`: identical output,
+  three `prog/` worktrees past both gates. The board's real JSON was replayed
+  through a stub (the live call took 30 s, at the sweep's limit).
+- relais run `run-66358a065274d-622d` wrote the code and ended `blocked`
+  (`admission_wait_exhausted`: no host slot for 1800 s, no check failed). Its
+  candidate was applied by hand and verified as above.
 
 ## Implementation review
 
