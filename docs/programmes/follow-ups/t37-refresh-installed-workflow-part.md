@@ -31,6 +31,13 @@ decided-by: agent (ADR-0080)
 - `browser-check.md` in the workflow part, against the installed copy and its
   `mcpServers` block.
 - `grh install` for the refresh of the `workflow` part.
+- Added 2026-12-26 from relais's fluent-coyote (PR fredericrous/relais#1380):
+  after grh 0.16.21 installed skills 0.39.0, three installed files match no
+  committed skills version, so grh skips them on every install:
+  `~/.claude/skills/worktree-task/SKILL.md`, `~/.claude/skills/tag-release/SKILL.md`
+  and `~/.claude/agents/browser-check.md`. Diff `tag-release` too and upstream
+  any edit worth keeping, then refresh with
+  `grh install greengate workflow --replace`, which backs up and overwrites them.
 
 ## Answer looks like
 
