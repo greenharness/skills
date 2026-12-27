@@ -299,7 +299,8 @@ edit touched its slice; then the hook names it, with the span that moved.
    "resolved / not resolved / new blocker". A `rework` seat the command does
    not list gets the same prompt, under its block from
    `greenbelay plan-sha --block` with its round-1 flags.
-4. Record round 2 as in step 4, before any edit.
+4. Record round 2 as in step 4, before any edit, and record each later backend
+   re-run the same way: `section` reads only what is recorded.
 
 A round-1 reviewer may be resumed with `SendMessage` instead of a fresh
 launch. The hook counts the resumed round once the message STARTS with the
@@ -398,7 +399,9 @@ Once every round is recorded, in this order:
    carried count, and the `remove` and `merge` findings accepted on the
    verdicts line. A rerun replaces both lines, so add these after the last
    one. When it exits 1 for no recorded reviews (skip, failed `record`), write
-   both lines by hand.
+   both lines by hand, in this shape:
+   `📍 my-app · 6 phases · 2 releases · next: Phase 1. Panel: backend (sonnet-5-5).`
+   and `**Verdicts:** 2 approve-with-changes; 3 carried; words 776 → 900 (×1.16).`
 
 Then call ExitPlanMode.
 
@@ -427,7 +430,8 @@ After ExitPlanMode is rejected with feedback:
    instead: the message starts with the fresh block and carries the same
    items; it counts once the reply completes.
 4. A `rework` from them becomes a 👉 decision, never a re-run.
-5. Redo step 7, then call ExitPlanMode.
+5. Record the delta as in step 4, before any edit, then redo step 7 and call
+   ExitPlanMode.
 
 ## If the hook refuses
 
