@@ -1,5 +1,4 @@
-"""merge-when-green hands GitHub PRs to `greengate ship` and pins each exit code."""
-import re
+"""merge-when-green merges by hand, pinned to the head recorded in step 1."""
 import unittest
 from pathlib import Path
 
@@ -14,58 +13,46 @@ def section(start, end):
 
 
 class MergeWhenGreenShip(unittest.TestCase):
-    def test_calls_ship(self):
-        self.assertIn("greengate ship <n>", TEXT)
+    def test_no_ship_call(self):
+        self.assertNotIn("greengate ship", TEXT)
 
-    def test_each_exit_code_has_a_row(self):
-        table = section("| Exit |", "**Manual path** (steps")
-        for code in ("0", "1", "2", "10", "11", "12", "13", "75", "130, 143"):
-            self.assertRegex(table, rf"(?m)^\| {re.escape(code)} \|", code)
+    def test_step_4_is_the_pinned_merge(self):
+        step = section("4. **If all required checks", "5. **If any check")
+        self.assertIn("gh pr merge <n> --repo <owner>/<repo> --merge --match-head-commit <head-sha>", step)
+        self.assertIn("within step 1's count of 3", step)
+        self.assertIn("any other rejection is reported and stops", step)
 
-    def test_never_merges_by_hand_on_red_or_pending(self):
-        table = section("| Exit |", "**Manual path** (steps")
-        self.assertEqual(table.count("Never merge by hand"), 3)
+    def test_merge_outcome_read_before_post_merge_steps(self):
+        step = section("4. **If all required checks", "5. **If any check")
+        self.assertIn("--json state,headRefOid,mergeCommit", step)
+        self.assertIn("`state` is `MERGED` and `headRefOid` equals `<head-sha>`", step)
+        self.assertIn("an unreadable outcome or another merged head is reported and stops", step)
+        self.assertIn("A queued merge (the PR still `OPEN`)", step)
+        self.assertIn("no fast-forward, no handoff", step)
 
-    def test_row_actions(self):
-        table = section("| Exit |", "**Manual path** (steps")
-        rows = {r.split("|")[1].strip(): r for r in table.splitlines()[2:] if r.startswith("|")}
-        want = {
-            "0": "step 7 (handoff)",
-            "1": "Manual path",
-            "2": "greengate ship --help",
-            "10": "Never merge by hand",
-            "11": "Never merge by hand",
-            "75": "`rerun:` line",
-            "12": "why:",
-            "13": "gh pr view",
-            "130, 143": "nothing merged",
-        }
-        self.assertNotIn("pending", rows["11"])
-        self.assertIn("at most 6 times", rows["75"])
-        self.assertIn("TIMEOUT: checks still pending", rows["75"])
-        self.assertEqual(set(rows), set(want))
-        for code, phrase in want.items():
-            self.assertIn(phrase, rows[code], code)
+    def test_head_recorded_before_the_decisions(self):
+        step = section("1. **Identify the PR.**", "1a. **Read the project mode**")
+        self.assertIn("--json number,url,headRefName,headRefOid", step)
+        self.assertIn("Record `headRefOid` as `<head-sha>` here, once, before mode selection (1a) and the docs-only exemption (1b)", step)
 
-    def test_ship_call_alone_and_foreground(self):
-        self.assertIn("alone in its command:", TEXT)
-        self.assertIn("--wait 540", TEXT)
-        self.assertIn("600000 ms", TEXT)
-        self.assertNotIn("default 3600", TEXT)
+    def test_decisions_use_the_recorded_head(self):
+        mode = section("1a. **Read the project mode**", "1b. **Docs-only exemption")
+        self.assertIn("gg_mode <head-sha>", mode)
+        self.assertIn("'greensummit/push-gate' <head-sha> --", mode)
+        docs = section("1b. **Docs-only exemption", "1d. **Merge only a head")
+        self.assertIn("git diff --name-only <base>...<head-sha>", docs)
+        wait = section("2. **Wait for the checks", "2b. ")
+        self.assertIn("Keep step 1's `<head-sha>`; do not record it again", wait)
 
-    def test_exit_13_reads_before_rerun(self):
-        row = section("| 13 |", "| 1 |")
-        self.assertIn("gh pr view", row)
-        self.assertIn("Never run `ship` blindly twice", row)
-
-    def test_forgejo_rnd_docs_only_stay_manual(self):
-        path = section("1c. **Choose the path.**", "**One call: ")
-        for word in ("Forgejo", "forgejo-merge", "`rnd`", "docs-only"):
-            self.assertIn(word, path)
+    def test_a_moved_head_is_never_merged(self):
+        step = section("1. **Identify the PR.**", "1a. **Read the project mode**")
+        self.assertIn("never replaces it: one that differs goes back to step 1 without merging", step)
+        self.assertIn("restarts at most 3 times in the whole run", step)
+        base = section("1d. **Merge only a head", "2. **Wait for the checks")
+        self.assertIn("`headRefOid` must equal step 1's `<head-sha>`", base)
 
     def test_auto_merge_still_banned(self):
         self.assertRegex(TEXT, r"(?m)^Standing rule: \*\*never use `gh pr merge --auto`")
-        self.assertIn("Never run `gh pr merge` or `--auto`", TEXT)
 
     def test_manual_steps_kept(self):
         for step in ("2. **Wait for the checks", "4. **If all required checks", "6. **After a merge"):

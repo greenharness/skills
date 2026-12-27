@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEXT = (ROOT / "parts/gate/skills/merge-when-green/SKILL.md").read_text(encoding="utf-8")
-STEP = TEXT[TEXT.index("1d. **Merge only a head"):TEXT.index("**One call: `greengate ship`.**")]
+STEP = TEXT[TEXT.index("1d. **Merge only a head"):TEXT.index("2. **Wait for the checks")]
 
 
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -23,8 +23,7 @@ class BaseCurrent(unittest.TestCase):
     def test_text_pins(self):
         for s in ("merge-base --is-ancestor origin/<base> <head-sha>", "baseRefName,headRefOid",
                   "Never `gh pr update-branch`", "amont land",
-                  "re-check the review on the new head", "Any other rc", "never merge", "fetch-failed", "Do not merge", "Rebase the branch onto `origin/<base>`",
-                  "a base that moves during its poll is not caught"):
+                  "re-check the review on the new head", "Any other rc", "never merge", "fetch-failed", "Do not merge", "Rebase the branch onto `origin/<base>`"):
             self.assertIn(s, STEP, s)
 
     def test_only_a_round_with_a_problem_counts(self):
