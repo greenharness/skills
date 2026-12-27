@@ -92,9 +92,13 @@ ends its slice at `2. **Wait for the checks` and drops the pin "a base that move
 ## Verification results
 
 - `test_merge_when_green*.py`: 30 tests pass.
-- `scripts/check.sh`: passes.
+- `scripts/check.sh`: exit 0, `Ran 319 tests … OK`.
 - The `grep -cE` above prints 0.
 - relais run `run-66395fdce78f1-576b`: accepted, one attempt.
+
+## Implementation review
+
+- Round 1: approve-with-changes (1 medium, 3 low): the unjudged-sha row says how it was checked; moved-head restarts capped at 3; the queued-merge clauses pinned; check output recorded.
 
 ## Full reviews (reference)
 

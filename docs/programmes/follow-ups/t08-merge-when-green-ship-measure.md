@@ -57,7 +57,7 @@ The plan's audit is gone (`/tmp/detaudit`) and counted differently: this method 
 | Polls fall under 30% | rose 4% | yes |
 | Exit 13 over 2% | 0 of 2,465 `ship` calls | no |
 | Exit 11 over 10%, as the plan numbered it (pending included) | 38.5% (exit 75 37.8%, exit 11 0.7%) | yes |
-| Any merge on an unjudged sha | none seen through `ship` | no |
+| Any merge on an unjudged sha | none seen: `ship` pins the head it judged, and no call's output reports another or foreign head | no |
 
 Two readings would have kept the skill, and both were chosen after seeing the numbers, so neither was used: per successful merge, polls fell 35% (2.51 to 1.63); and exit 11 as numbered now is 0.7%. `ship` had no merge with an unknown outcome. The rollback brings hand `gh pr merge` calls back; step 4 now pins the judged head and reads the outcome.
 

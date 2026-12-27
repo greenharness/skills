@@ -17,7 +17,7 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    ```bash
    gh pr view <n> --repo <owner>/<repo> --json number,url,headRefName,headRefOid
    ```
-   Record `headRefOid` as `<head-sha>` here, once, before mode selection (1a) and the docs-only exemption (1b). Those reads and every later judgement use that exact SHA. A later `headRefOid` read before the merge, step 1d's in step 3 included, never replaces it: one that differs goes back to step 1 without merging. Every restart at step 1, a rebase and push included, records the new head and repeats mode selection and the exemption checks for it.
+   Record `headRefOid` as `<head-sha>` here, once, before mode selection (1a) and the docs-only exemption (1b). Those reads and every later judgement use that exact SHA. A later `headRefOid` read before the merge, step 1d's in step 3 included, never replaces it: one that differs goes back to step 1 without merging. A moved head, unless this skill's own 1d rebase moved it, restarts at most 3 times in the whole run, a rejected merge included; after that, report and stop. Every restart at step 1, a rebase and push included, records the new head and repeats mode selection and the exemption checks for it.
 
 1a. **Read the project mode** (`ci.mode-decides-green`). A repository is in `rnd` when its `greengate.conf` (`amont.conf` only where that is absent) says `set mode rnd`, or has no `set mode` line at all; `set mode maintenance`, an unknown or repeated line, an unreadable file, or no file is `maintenance`. A PR is `rnd` only when its base branch's tip and its head both read `rnd`, so a PR that switches the mode, or deletes `set mode maintenance`, is judged in `maintenance`. Read both with the snippet the greengate CI templates use, copied verbatim from `templates/ci/github/js.yaml` (greengate's tests keep the template copies identical); `gg_mode` prints the mode on stdout and its cause on stderr:
    ```bash
@@ -104,7 +104,7 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    ```bash
    gh pr merge <n> --repo <owner>/<repo> --merge --match-head-commit <head-sha>
    ```
-   `<head-sha>` is step 1's, so only the judged head can merge. A merge rejected because the head moved goes back to step 1, at most 3 times; any other rejection is reported and stops.
+   `<head-sha>` is step 1's, so only the judged head can merge. A merge rejected because the head moved goes back to step 1, within step 1's count of 3; any other rejection is reported and stops.
 
    **Read the outcome before anything after the merge**, as its own step:
    ```bash

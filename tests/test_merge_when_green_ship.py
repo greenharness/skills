@@ -19,7 +19,7 @@ class MergeWhenGreenShip(unittest.TestCase):
     def test_step_4_is_the_pinned_merge(self):
         step = section("4. **If all required checks", "5. **If any check")
         self.assertIn("gh pr merge <n> --repo <owner>/<repo> --merge --match-head-commit <head-sha>", step)
-        self.assertIn("at most 3 times", step)
+        self.assertIn("within step 1's count of 3", step)
         self.assertIn("any other rejection is reported and stops", step)
 
     def test_merge_outcome_read_before_post_merge_steps(self):
@@ -27,6 +27,8 @@ class MergeWhenGreenShip(unittest.TestCase):
         self.assertIn("--json state,headRefOid,mergeCommit", step)
         self.assertIn("`state` is `MERGED` and `headRefOid` equals `<head-sha>`", step)
         self.assertIn("an unreadable outcome or another merged head is reported and stops", step)
+        self.assertIn("A queued merge (the PR still `OPEN`)", step)
+        self.assertIn("no fast-forward, no handoff", step)
 
     def test_head_recorded_before_the_decisions(self):
         step = section("1. **Identify the PR.**", "1a. **Read the project mode**")
@@ -45,6 +47,7 @@ class MergeWhenGreenShip(unittest.TestCase):
     def test_a_moved_head_is_never_merged(self):
         step = section("1. **Identify the PR.**", "1a. **Read the project mode**")
         self.assertIn("never replaces it: one that differs goes back to step 1 without merging", step)
+        self.assertIn("restarts at most 3 times in the whole run", step)
         base = section("1d. **Merge only a head", "2. **Wait for the checks")
         self.assertIn("`headRefOid` must equal step 1's `<head-sha>`", base)
 
