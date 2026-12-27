@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["skills"]
 +++
@@ -30,3 +30,11 @@ until the flag has merged once: do not pick this up before then.
 ## Handoff
 
 held: `greengate.ship.forgejo-merge` is unset and no real Forgejo merge through `greengate ship` is on record (greengate plan 2026-12-12 still lists it under "Still to observe"). Relaunch once one has merged with the flag on.
+
+## Resolution
+
+gist: no; `merge-when-green` no longer calls `greengate ship` for any PR, so Forgejo stays on the curl recipe.
+
+decided-by: agent (ADR-0080); reopen: set status = "open" here if the skill goes back to `greengate ship`.
+
+2026-12-27: closed as moot. t08 (skills PR #183) rolled `merge-when-green` back off `greengate ship` after the 14-day measure crossed two thresholds; step 1c, which this ticket asked about, is gone. Forgejo PRs keep the curl recipe with every other PR.
