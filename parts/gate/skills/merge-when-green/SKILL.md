@@ -15,8 +15,9 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
 
 1. **Identify the PR.**
    ```bash
-   gh pr view <n> --repo <owner>/<repo> --json number,url,headRefName
+   gh pr view <n> --repo <owner>/<repo> --json number,url,headRefName,headRefOid
    ```
+   Record `headRefOid` as `<head-sha>` here, once, before mode selection (1a) and the docs-only exemption (1b). Those reads and every later judgement use that exact SHA. A later `headRefOid` read before the merge, step 1d's in step 3 included, never replaces it: one that differs goes back to step 1 without merging. Every restart at step 1, a rebase and push included, records the new head and repeats mode selection and the exemption checks for it.
 
 1a. **Read the project mode** (`ci.mode-decides-green`). A repository is in `rnd` when its `greengate.conf` (`amont.conf` only where that is absent) says `set mode rnd`, or has no `set mode` line at all; `set mode maintenance`, an unknown or repeated line, an unreadable file, or no file is `maintenance`. A PR is `rnd` only when its base branch's tip and its head both read `rnd`, so a PR that switches the mode, or deletes `set mode maintenance`, is judged in `maintenance`. Read both with the snippet the greengate CI templates use, copied verbatim from `templates/ci/github/js.yaml` (greengate's tests keep the template copies identical); `gg_mode` prints the mode on stdout and its cause on stderr:
    ```bash
@@ -53,64 +54,40 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    # <<< greengate project mode
    cd <worktree> && echo "base $(gg_mode origin/<base>) head $(gg_mode <head-sha>)"
    ```
-   `maintenance`: steps 2 to 4 as written. `rnd`: the **R&D branch** below replaces steps 2 and 4.
+   `maintenance`: every PR takes steps 2 to 6. `rnd`: the **R&D branch** below replaces steps 2 and 4.
 
    **An `rnd` PR needs the job that posts its green.** Only a CI job posts `greensummit/push-gate` (greengate's `mode` job). A repository can declare `rnd` before its CI has that job (on 2026-12-14, 25 of 27 `rnd` repositories had none), and then the status never comes. So before taking the R&D branch, check that the PR head's workflows post it:
    ```bash
    git -C <worktree> grep -l 'greensummit/push-gate' <head-sha> -- .github/workflows .forgejo/workflows
    ```
-   No file: judge the PR in `maintenance` (every check green, 1c's path), and say in one line `rnd declared, but no CI job posts greensummit/push-gate: judged on every check`. A file: the R&D branch, as written.
+   No file: judge the PR in `maintenance` (every check green, steps 2 to 6), and say in one line `rnd declared, but no CI job posts greensummit/push-gate: judged on every check`. A file: the R&D branch, as written.
 
 1b. **Docs-only exemption: no checks to wait for.** When the repository has no CI at all and the PR changes only documentation, there is nothing to poll: merge after step 3's read. Both must hold:
    - **No CI on the repository:** no workflow file under `.github/workflows/` or `.forgejo/workflows/`, and no Actions run recorded for any commit (`actions/tasks` is empty, or the forge has no workflows). A repository with a workflow file is not exempt, even if its runs are slow or have not started.
-   - **Docs-only PR:** every changed file is under `docs/` or is a root `*.md`. Check with `git diff --name-only <base>...<head>` on the PR head, read as its own step. Any other path (code, tests, config, a workflow file) puts the PR back on the normal poll.
+   - **Docs-only PR:** every changed file is under `docs/` or is a root `*.md`. Check with `git diff --name-only <base>...<head-sha>`, read as its own step. Any other path (code, tests, config, a workflow file) puts the PR back on the normal poll.
 
    Say in the report which exemption applied and why, in one line. Exemption is a per-PR judgement: the next PR in the same repository is checked again.
 
-1c. **Choose the path.** A GitHub PR in `maintenance` mode on a repository with CI takes the **One call** below (`greengate ship`). These take the **Manual path** (steps 2 to 6) instead: a Forgejo, Gitea or GitLab remote (`greengate ship` merges on Forgejo only once `greengate.ship.forgejo-merge` has had one real merge), an `rnd` PR (R&D branch), a docs-only PR the 1b exemption covers, and a `ship` run that exited 1.
-
-1d. **Merge only a head that contains its base.** Green checks on a head built on an older base prove nothing about the merged result, and the forge's merge-state field does not say so (a PR behind its base read `CLEAN` on a repository with no branch protection; Forgejo has no such field). Ask git, the same on every forge. Take `<base>` and `<head-sha>` from the PR, read as its own step, then:
+1d. **Merge only a head that contains its base.** Green checks on a head built on an older base prove nothing about the merged result, and the forge's merge-state field does not say so (a PR behind its base read `CLEAN` on a repository with no branch protection; Forgejo has no such field). Ask git, the same on every forge. Take `<base>` from the PR, read as its own step; its `headRefOid` must equal step 1's `<head-sha>`, or go back to step 1 without merging. Then:
    ```bash
    gh pr view <n> --repo <owner>/<repo> --json baseRefName,headRefOid
    git -C <worktree> fetch -q origin <base> || echo "base-current fetch-failed"; git -C <worktree> merge-base --is-ancestor origin/<base> <head-sha>; echo "base-current rc=$?"
    ```
    - `rc=0`: the head contains the base's tip; go on.
-   - `rc=1` with no `fetch-failed` line: behind. Do not merge. Rebase the branch onto `origin/<base>` in the worktree, push again through `amont land`, wait for the new head's checks, re-check the review on the new head, then start again at step 1. Never `gh pr update-branch`: it makes a merge commit no local gate saw. Keep two counts of these rounds for the whole run of this skill; going back to step 1 never resets them. A check below is one that decides green in the PR's mode (1a):
+   - `rc=1` with no `fetch-failed` line: behind. Do not merge. Rebase the branch onto `origin/<base>` in the worktree, push again through `amont land`, wait for the new head's checks, re-check the review on the new head, then start again at step 1, which records the new head. Never `gh pr update-branch`: it makes a merge commit no local gate saw. Keep two counts of these rounds for the whole run of this skill; going back to step 1 never resets them. A check below is one that decides green in the PR's mode (1a):
      - A round that ends all green, with the review still holding, and reads `rc=0` goes on to the merge, whatever the counts say.
      - Otherwise a round **counts** when its rebase conflicted, a push gate or a check on the new head went red, or the review re-check found a problem. After the first and the second, fix the problem and go round again; the third counted round hands the PR to the person.
      - A round is **clean** when the rebase had no conflict, the push landed, every check on the new head is green and the review still holds, yet step 1d reads `rc=1` again: only the base moved. It does not count; rebase again. After 10 clean rounds, stop with `WAIT: <base> keeps moving, #<n> is green on <short sha>` and name the command to run again, `/merge-when-green <n>`: the PR needs nothing else. That is a wait to retry, never a hand-over; a programme ticket session reports it as `HELD wait: <that line>`.
      - A round that ends any other way (a timeout, a push that failed for another reason, a check that cannot be read) stops as the step it failed in says, and is never retried as a clean round.
    - Any other rc (128: a missing ref, or the head not in the worktree) or a `base-current fetch-failed` line: stop and report; never merge, whatever rc follows.
 
-   Every path passes 1d: the One call, the Manual path, R&D and docs-only. On the One call it is a pre-check only: `greengate ship` polls and merges by itself, so a base that moves during its poll is not caught. The Manual path's step 3 and the R&D `Merge` bullet read 1d again as its own step, right before the merge.
-
-**One call: `greengate ship`.** Read step 2b first (it stays prose). Then run, alone in its command:
-
-```bash
-greengate ship <n> --wait 540
-```
-
-It polls the head sha's checks to a deadline (`--wait SECONDS`, default 540, above 570 refused; the Bash tool ends a foreground call at 600 s, so run it with `--wait 540` and a Bash `timeout` of 600000 ms, and run it again on exit 75 with the exact command on the last `rerun:` line of stderr; under `run_in_background` it behaves the same and ends with that line), judges them, merges with a merge commit pinned to the judged sha, verifies the merge and fast-forwards the live checkout. Never run `gh pr merge` or `--auto` beside it, and never merge by hand on any exit but a reasoned 1. Standard output is one line on success (`merged #<n> <sha7>; live: <state>`); standard error carries `why:` and `next:` lines. Act on the exit code:
-
-| Exit | Meaning | Do |
-| ---- | ------- | -- |
-| 0 | Merged and verified (or already merged) | Read `live:`; if the checkout did not fast-forward, run step 6's manual fast-forward. Then step 7 (handoff). |
-| 10 | A check is red; nothing merged | Read the failing job's log, fix in the worktree (worktree-task F2 budget, then F1). Never merge by hand. |
-| 75 | Checks still pending at the cap; nothing merged | Run the `rerun:` line again, at most 6 times in all (about the old hour); then report `TIMEOUT: checks still pending on <short sha>` with the check names and stop. These reruns do not count toward the 3 of exits 11 and 12. Never merge by hand. |
-| 11 | Blocked or unreadable: a check that cannot be judged, the PR needs a review, or reads failed five times in a row; nothing merged | Read `why:`. When it says reads of the checks or the PR failed, run `greengate ship <n> --wait 540` again (every rerun, also after exit 12, counts toward a total of 3). When a check cannot be judged or the PR needs a review, read the PR with `gh pr view <n>`, report why and stop: a rerun would end the same. Never merge by hand. |
-| 12 | Not mergeable: closed, conflicting, head moved, merged at another head, or the forge rejected the merge | Read `why:`. A conflict: resolve in the worktree (worktree-task F1), push, ship again. A moved head: ship again. A foreign merge or a rejection: report it. |
-| 13 | Outcome unknown: the merge was requested and could not be read back, or the PR does not read as merged | Read the PR with `gh pr view <n> --json state,mergeCommit` before anything else. Never run `ship` blindly twice. |
-| 1 | Environment or credential failure, or no PR found | Report the `why:` line, check with `gh pr view <n>` that the PR is not already merged, then follow the **Manual path**. |
-| 2 | Usage error | Run `greengate ship --help`: a missing subcommand means greengate is too old, so follow the **Manual path** and report it; otherwise fix the arguments. |
-| 130, 143 | Interrupted before the merge request; nothing merged | Report; run the `rerun:` line again if still wanted. |
-
-**Manual path** (steps 2 to 6): for Forgejo and the other cases in 1c, and the fallback when `ship` exits 1. `greengate ship` does steps 2, 3, 4, 5 and 6 itself.
+   Every path passes 1d: steps 2 to 6, R&D and docs-only. Step 3 and the R&D `Merge` bullet read 1d again as its own step, right before the merge.
 
 2. **Wait for the checks with `greengate ci wait`, never a hand loop.** `gh run watch --exit-status` is unreliable (it has returned exit 0 for runs that actually concluded `failure` — see `~/.claude/CLAUDE.md` § Before pushing). Run, alone in its command and with a Bash `timeout` of 600000 ms (GitHub and Forgejo alike):
    ```bash
    greengate ci wait --pr <n> --wait 540
    ```
-   (`--run <id>` for one run.) The cap is 540 s, above 570 is refused. Exit 0: all green, read the result as step 3. Exit 10: a check is red, the last `failed:` line names it; stop, never merge. Exit 11: blocked or unreadable, report it. Exit 75: still pending; when the detail says `no checks reported yet`, read `mergeStateStatus` (below) before any rerun, otherwise run the `rerun:` line on stderr again, at most 6 times, then report `TIMEOUT` with the check that never completed and stop. Exit 3: no such PR or run. Exit 1: report the `why:` line. Exit 2: run `greengate ci wait --help` (greengate too old: report it). Never merge on a timeout. Wrap no hand loop around it.
+   Keep step 1's `<head-sha>`; do not record it again here. (`--run <id>` for one run.) The cap is 540 s, above 570 is refused. Exit 0: all green, read the result as step 3. Exit 10: a check is red, the last `failed:` line names it; stop, never merge. Exit 11: blocked or unreadable, report it. Exit 75: still pending; when the detail says `no checks reported yet`, read `mergeStateStatus` (below) before any rerun, otherwise run the `rerun:` line on stderr again, at most 6 times, then report `TIMEOUT` with the check that never completed and stop. Exit 3: no such PR or run. Exit 1: report the `why:` line. Exit 2: run `greengate ci wait --help` (greengate too old: report it). Never merge on a timeout. Wrap no hand loop around it.
 
    **No checks reported: read `mergeStateStatus` before waiting.** When `greengate ci wait` or `gh pr checks <n>` finds zero checks ("no checks reported yet"), do not poll for a runner. Run `gh pr view <n> --repo <owner>/<repo> --json mergeStateStatus,mergeable` first. `DIRTY` or `mergeable: CONFLICTING` (a conflict with the base) means GitHub ran no workflow on the PR; name the conflict in the report and resolve it in the worktree (worktree-task F1), then push again. `UNKNOWN` is GitHub still computing after a sibling merge: read again after about 10 s before deciding. `DRAFT` means the repository's workflows skip drafts: waiting does not help. When the plan lands this PR, run `gh pr ready <n> --repo <owner>/<repo>` wait about 15 s, then read the checks again; if there are still zero checks, the workflow does not list `ready_for_review` under `pull_request.types`: report it and stop. Otherwise (the plan does not land this PR) report the PR as a draft and stop. Only `CLEAN`, `BLOCKED` or `UNSTABLE` with still no checks is a question for the runner to wait on.
 
@@ -125,8 +102,16 @@ It polls the head sha's checks to a deadline (`--wait SECONDS`, default 540, abo
 
 4. **If all required checks are `conclusion: success`:**
    ```bash
-   gh pr merge <n> --repo <owner>/<repo> --merge
+   gh pr merge <n> --repo <owner>/<repo> --merge --match-head-commit <head-sha>
    ```
+   `<head-sha>` is step 1's, so only the judged head can merge. A merge rejected because the head moved goes back to step 1, at most 3 times; any other rejection is reported and stops.
+
+   **Read the outcome before anything after the merge**, as its own step:
+   ```bash
+   gh pr view <n> --repo <owner>/<repo> --json state,headRefOid,mergeCommit
+   ```
+   Go on to steps 6 and 7 only when `state` is `MERGED` and `headRefOid` equals `<head-sha>`. A queued merge (the PR still `OPEN`), an unreadable outcome or another merged head is reported and stops: no fast-forward, no handoff.
+
    (An agent merges with a merge commit, never `--squash`, on either forge. An agent's commits are already logical steps, unlike a human's trial and error, and squashing them throws that history away and breaks `git merge-base --is-ancestor` and bisect. The forges still allow squash, because the person may squash their own PRs.)
 
 5. **If any check failed or is still running when asked to report status:** don't merge. Report which check(s) are red/pending and stop — let the user decide whether to wait, fix, or override.
@@ -183,7 +168,7 @@ It polls the head sha's checks to a deadline (`--wait SECONDS`, default 540, abo
 An `rnd` PR whose CI posts `greensummit/push-gate` (1a) runs no build or test in CI. One job verifies the push gate's signed note on the head and posts the commit status `greensummit/push-gate`; main runs the full suite after the merge and posts `greensummit/main-tests` (`ci.red-rnd-main-is-fixed-forward`).
 
 - **Green** is the `greensummit/push-gate` status `success` on the head sha. Other checks on the PR do not decide. On GitHub read the newest one with `gh api repos/<owner>/<repo>/commits/<sha>/statuses --jq '[.[] | select(.context=="greensummit/push-gate")][0].state'`; on another forge, its statuses API, where a terminal state wins over `pending`. An agent's word, a local run or a missing status is never green.
-- **Missing**: wait with `greengate ci wait --sha <head> --wait 540`, rerunning its `rerun:` line until 30 minutes have passed; after any exit but 75, read the push-gate status again as its own step, because only that status decides. Print `waiting for greensummit/push-gate on <short sha>` once, and again only when the state changes. Stop after 30 minutes with `TIMEOUT: greensummit/push-gate never posted on <short sha>` and the command to re-check; never merge on a timeout.
+- **Missing**: wait with `greengate ci wait --sha <head-sha> --wait 540`, rerunning its `rerun:` line until 30 minutes have passed; after any exit but 75, read the push-gate status again as its own step, because only that status decides. Print `waiting for greensummit/push-gate on <short sha>` once, and again only when the state changes. Stop after 30 minutes with `TIMEOUT: greensummit/push-gate never posted on <short sha>` and the command to re-check; never merge on a timeout.
 - **`failure`**: red, as in step 5. Its description says what to do (usually `greengate land` again, which signs the note).
 - **Before the merge, read main.** Take main's latest `greensummit/main-tests` status (on `git rev-parse origin/<base>`). On `failure`, append its description as posted (normally `red main since <sha>: <test ids>`) to the repository's inbox as one line, and still merge: a red `rnd` main blocks nothing and nothing reverts it. Turn control characters into spaces, write once, and skip the write when the inbox already holds that same text (a new failure in the same red streak keeps the `since` sha but names new ids, so it is filed):
   ```bash
@@ -196,10 +181,10 @@ An `rnd` PR whose CI posts `greensummit/push-gate` (1a) runs no build or test in
     else printf '%s %s %s\n' "$(date +%F)" "$s8" "$line" >> "$inbox" && echo "filed red main in inbox: $line"; fi
   ```
   `<read-description>` is the command that prints the status's description straight from the API, never the text pasted in: it is CI output holding test ids, and a `$(…)` or backtick in it would run. On GitHub: `gh api repos/<owner>/<repo>/commits/<main-sha>/statuses --jq '[.[] | select(.context=="greensummit/main-tests")][0].description'`. The worktree-task handoff files that line as a follow-up ticket. No `greensummit/main-tests` yet (main's run still going) is not red: merge.
-- **Install check** (only when the PR's diff against its base touches a manifest or a lockfile). Record `<head-sha>`, the head whose `greensummit/push-gate` read `success`; the worktree must be at it. Run the install at the root only, bare, with lifecycle scripts off, chosen by the lockfile at the root: `pnpm install --frozen-lockfile --ignore-scripts`, `npm ci --ignore-scripts`, `yarn install --immutable --mode=skip-build` (Yarn Berry only, a `yarn.lock` with a `__metadata:` header; classic Yarn reads `skipped: unsupported`), `uv sync --locked`, `go mod verify` then `go list -mod=readonly ./...`, `cargo fetch --locked`. Wrap it in `timeout 600` (`gtimeout 600` on macOS). Exit 0 and `git status --short --untracked-files=no` empty: go on. Any other non-zero exit: do not merge, and report the install's last error line. A message that names a lockfile mismatch hands the PR back to the person. A timeout, a registry or network error, a missing manager or a dirty tree reads `install not verified`, does not merge, and is not reported as a lockfile fault. A repository with no lockfile at the root prints `skipped: no lockfile`. The step always prints one line, `lockfile check: <manager> rc=<n>` or `skipped: <reason>`.
+- **Install check** (only when the PR's diff against its base touches a manifest or a lockfile). Record `<head-sha>` from step 1, never recaptured, as the head whose `greensummit/push-gate` read `success`; the worktree must be at it. Run the install at the root only, bare, with lifecycle scripts off, chosen by the lockfile at the root: `pnpm install --frozen-lockfile --ignore-scripts`, `npm ci --ignore-scripts`, `yarn install --immutable --mode=skip-build` (Yarn Berry only, a `yarn.lock` with a `__metadata:` header; classic Yarn reads `skipped: unsupported`), `uv sync --locked`, `go mod verify` then `go list -mod=readonly ./...`, `cargo fetch --locked`. Wrap it in `timeout 600` (`gtimeout 600` on macOS). Exit 0 and `git status --short --untracked-files=no` empty: go on. Any other non-zero exit: do not merge, and report the install's last error line. A message that names a lockfile mismatch hands the PR back to the person. A timeout, a registry or network error, a missing manager or a dirty tree reads `install not verified`, does not merge, and is not reported as a lockfile fault. A repository with no lockfile at the root prints `skipped: no lockfile`. The step always prints one line, `lockfile check: <manager> rc=<n>` or `skipped: <reason>`.
 
   The diff test runs `git -C <worktree> fetch origin <base>`, then `git -C <worktree> diff --name-only origin/<base>...<head-sha>`, matched on the basename of each path against `package.json`, `*.lock`, `*-lock.*` (which also matches `foo-lock.txt`: harmless), `go.mod`, `go.sum`, `Cargo.toml`, `pyproject.toml`, `pnpm-workspace.yaml`, `go.work` and `bun.lockb`. A nested manifest that a root marker makes a member (`workspaces` in the root `package.json`, `pnpm-workspace.yaml`, `[tool.uv.workspace]`, `go.work`, or `[workspace]` in the root `Cargo.toml`) triggers the root install. An independent nested project is reported on the diff line and not installed.
-- **Merge** as in step 4, once the status read as its own step is `success`, the install check (when it applies) has passed, and step 1d, read again as its own step, says `rc=0`. Then read `headRefOid` again: it must equal `<head-sha>`, or restart at step 1. Merge in one command with the head pinned: on GitHub `gh pr merge <n> --repo <owner>/<repo> --merge --match-head-commit <head-sha>`, or the forge's atomic equivalent. If that condition is unavailable or rejected, do not merge.
+- **Merge** as in step 4, once the status read as its own step is `success`, the install check (when it applies) has passed, and step 1d, read again as its own step, says `rc=0`. Then read `headRefOid` again: it must equal `<head-sha>`, or restart at step 1. Merge in one command with the head pinned: on GitHub `gh pr merge <n> --repo <owner>/<repo> --merge --match-head-commit <head-sha>`, or the forge's atomic equivalent. If that condition is unavailable or rejected, do not merge; after a rejection, and for the outcome read, follow step 4.
 
 ## Another forge
 

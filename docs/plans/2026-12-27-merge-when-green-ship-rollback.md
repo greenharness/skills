@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t08-merge-when-green-ship-measure
 repos: [skills]
 adrs: []
@@ -72,7 +72,7 @@ ends its slice at `2. **Wait for the checks` and drops the pin "a base that move
 
 ## Phases
 
-- [ ] Phase 1: edit `parts/gate/skills/merge-when-green/SKILL.md`, `tests/test_merge_when_green_ship.py` and `tests/test_merge_when_green_base_current.py`. The dated line in t06's Resolution is left to the programme fold (a ticket session touches no other ticket).
+- [x] Phase 1: edit `parts/gate/skills/merge-when-green/SKILL.md`, `tests/test_merge_when_green_ship.py` and `tests/test_merge_when_green_base_current.py`. The dated line in t06's Resolution is left to the programme fold (a ticket session touches no other ticket).
 
 ## Verification
 
@@ -88,6 +88,13 @@ ends its slice at `2. **Wait for the checks` and drops the pin "a base that move
 ## Code review
 
 - skills: none — markdown and a text test only
+
+## Verification results
+
+- `test_merge_when_green*.py`: 30 tests pass.
+- `scripts/check.sh`: passes.
+- The `grep -cE` above prints 0.
+- relais run `run-66395fdce78f1-576b`: accepted, one attempt.
 
 ## Full reviews (reference)
 
