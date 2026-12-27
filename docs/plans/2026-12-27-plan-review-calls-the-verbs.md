@@ -70,14 +70,20 @@ takes a judgement (N1): the skill keeps only the decision each verb leaves open.
 
 ## Verification
 
-- `scripts/check.sh` exits 0.
+- `scripts/check.sh` exits 0. Observed: exit 0 (319 tests on the first edit).
 - On a scratch plan: `--write-comment --repos skills` leaves the comment as the last line; `--seats --round 1 --brief --terms x` prints one `=== shared brief ===` and one section per `plan-panel` seat; after `record`, `section --next y` writes the `📍` and `**Verdicts:**` lines; with Full reviews added above the comment, `--write-comment` exits 0.
-- The installed `~/.claude/skills/plan-review/SKILL.md` equals the released file.
+- The installed `~/.claude/skills/plan-review/SKILL.md` equals the released file. Checked after the release, recorded in the ticket's Resolution.
+- Observed on a copy of this plan (greenbelay 6.38.0): `--write-comment` kept the comment last; `section --next y` wrote both lines; `--seats --round 1 --brief --terms x` printed the brief and one seat. `record` with no flags and an open stdin hangs: the skill says to end it with `</dev/null`.
 
 ## Code review
 
 - skills: none — markdown only
 - decisions: none — markdown only
+
+## Implementation review
+
+- Round 1 (opus): approve-with-changes; hand-written line shape and recording late rounds, both fixed. 72k, 62 s.
+- Delta (opus): approve. 21k, 12 s.
 
 ## Full reviews (reference)
 
@@ -86,4 +92,4 @@ takes a judgement (N1): the skill keeps only the decision each verb leaves open.
 - delta backend (sonnet): approve; 13k, 7 s.
 - codex: not run (optional).
 
-<!-- panel: repos=skills adds= reviewers=backend body-sha=5568f3f1d108 -->
+<!-- panel: repos=skills adds= reviewers=backend body-sha=815ed636ee3c -->
