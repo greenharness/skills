@@ -40,8 +40,8 @@ never a loop.
 ## 0. The machine comment
 
 **The plan id.** `greenbelay plan-panel` gives the plan a `plan-id:` line in
-its front matter the first time it runs, and a fresh one once the person has
-approved that id. Never write, copy or edit `plan-id:` by hand, not even
+its front matter the first time it runs (`--write-comment` included), and a
+fresh one once the person has approved that id. Never write, copy or edit `plan-id:` by hand, not even
 into a new plan written over an old file (worktree-task's landing step is
 the one exception: it copies the line word for word into the landed plan): the id is how the ledger, the panel
 and `stats --time` tell one plan from the next in a reused plan file. After
@@ -49,12 +49,15 @@ and `stats --time` tell one plan from the next in a reused plan file. After
 written the front matter). A plan-panel that prints `ledger busy` or
 `plan changed under plan-panel` wrote nothing: do what its message says.
 
-The plan's **last line** names the repositories it touches, and the areas it
-adds that do not exist yet:
+The plan's **last line** is the machine comment: the repositories it touches,
+and the areas it adds that do not exist yet. Never write it by hand:
 
+```sh
+greenbelay plan-panel --write-comment --repos <a,b> [--adds=<x,y>] <plan.md>
 ```
-<!-- panel: repos=amont-agent,decisions adds=ui -->
-```
+
+`repos` and `adds` are yours; it computes `reviewers=` and `body-sha=`. Every
+later section goes above that line, which must stay last.
 
 - Repository names resolve under greenbelay's plan root
   (`GREENBELAY_PLAN_ROOT`). A repository kept
@@ -88,10 +91,11 @@ file does not exist, skip this: a plan needs no picture.
 
 And a `## Code review` section in the body, after `## Non-goals`: which
 expert profiles review the code at the branch's close (worktree-task F4b),
-beside implementation-review. Propose it with
+beside implementation-review. Propose it, once the comment above is written
+(it reads `repos=` from it), with
 
 ```sh
-greenbelay plan-panel --code-review --repos <a,b> <plan.md>
+greenbelay plan-panel --code-review <plan.md>
 ```
 
 which prints, per repository, `<repo><TAB><profiles>`, or
@@ -136,51 +140,29 @@ seats came from. That list is exactly what the hook will require;
 launch that list, no more and no fewer. `panel=current` means nothing
 changed since the last accepted body: go to step 7.
 
-## 2. The shared brief
+## 2. The seat prompts
 
-Build it once and give it to every reviewer, so that each one does not
-explore the repositories on its own. That exploration is where the tokens
-go, about 40–80k per reviewer.
+One call prints the shared brief, so that no reviewer explores the
+repositories on its own (about 40–80k each), and every seat's prompt:
 
-- The `plan-panel` output (areas, and why this panel).
-- Each repository's top level:
-  `git -C <repo> ls-tree --name-only origin/HEAD`.
-- The decisions the plan bears on: `greentopo relevant --text "<plan title and
-  key terms>"`, then `greentopo resolve <key>` on each key it names. Include the
-  verdicts, not the ranking.
-- The files the plan names, with line counts (`wc -l`).
-- The design lookup, for a repository with an interface only: when an
-  agent named `design-system-lookup` is installed (its file exists under
-  the agents directory), run it once on the plan before the panel, passing
-  the decisions block above when there is one, and give its output to
-  every seat as a `design-lookup` block. When no such agent is installed,
-  skip this step silently. The slot names an agent contract, never a
-  product; seats read the block as their **Design-system lookup** section
-  says.
+```sh
+greenbelay plan-panel --seats --round 1 --brief --terms "<key terms>" <plan.md>
+```
+
+The terms are yours: the plan's key words, for the decisions lookup. A source
+the brief cannot read is an `unavailable:` line, which stays in it. When the
+brief asks for a design lookup, run the `design-system-lookup` agent once on
+the plan, passing its decisions block, and put the `design-lookup` block in
+place of that instruction.
 
 ## 3. Round 1: the whole panel
 
 1. Tell the person first, in one line:
    `📍 <project>: reviewing "<plan title>" with <agent names>; about 3–6 min, you can switch projects meanwhile.`
-2. For each agent, get its review block: run `plan-sha --block` with the
-   flags its `plan-panel` line ends with (`--lang rust` for a language
-   review, `--slice <role>` for a seat bound to its slice):
-
-   ```sh
-   greenbelay plan-sha --block [--lang rust] [--slice lang:rust] <plan.md>
-   ```
-
-   With `--slice` it prints two lines: the block, and `Your slice: …`,
-   which tells the reviewer which phases are its own.
-
-3. Launch **all** the agents in ONE message, in parallel. Each prompt
-   carries, in this order:
-   - the review block's stdout lines (one, or two with `--slice`),
-     verbatim; never its stderr;
-   - `Round 1.`;
-   - the shared brief;
-   - "Read the plan at the block's path. Open at most 10 more files or
-     1,500 lines. Follow your output contract."
+2. Each `=== plan-review-… ===` section is one seat: the header names the
+   agent, the lines under it are its prompt. Paste the shared brief over its
+   `{shared brief}` line and change nothing else.
+3. Launch **all** the agents in ONE message, in parallel.
 4. As each one returns, post one line, so that a round longer than 10 s
    shows what is done and what is left:
    `k/N returned: <role> <verdict> (<tokens>, <seconds>)`, for example
@@ -227,13 +209,11 @@ edits cost more of the session's context than the four reviews they applied.
   ```
 
   `--decision` is a 👉 decision for the person; a `--reject` carries its
-  reason as `--note`. A greenbelay that rejects these flags (`greenbelay
-  plan-review record --help` shows a stdin JSON array only) takes the same
-  round as `[{"role":"tui","severity":"high","disposition":"accepted",
-  "n":1}]` on stdin, and `plan-apply` as `[{"role":"tui","finding":1}]`. A finding you leave unlisted
-  prints `{"open":...}` and exits 3 with nothing written: dispose of it and
-  run again. Exit 1 (rows already recorded, ledger) is reported in one line
-  and never stops the review.
+  reason as `--note`. A finding you leave unlisted prints `{"open":...}` and
+  exits 3 with nothing written: dispose of it and run again. With no flag at
+  all `record` reads stdin, so a round with no findings ends the command with
+  `</dev/null`. Exit 1 (rows already recorded, ledger) is reported in one
+  line and never stops the review.
 - `cp` the plan to a scratch file first: round 2's diff is `diff -u`
   against that copy.
 - Apply the accepted findings with no model: each reviewer's `Patches:`
@@ -305,18 +285,22 @@ edit touched its slice; then the hook names it, with the span that moved.
 
 1. Post: `📍 <project>: round 2, re-running <names>, about 2 min.`
    Returns use the same `k/N returned:` line.
-2. Get fresh blocks: re-run `greenbelay plan-panel <plan.md>` and use the
-   flags each seat's line now ends with (a seat can gain or lose its slice
-   with an edit). The sha changed with the edits.
-3. Each prompt carries:
-   - the block's stdout lines (two with `--slice`), verbatim; never its
-     stderr;
-   - `Round 2.`;
-   - that reviewer's round-1 findings, and that its patches were applied
-     by `plan-apply` where they matched;
-   - the diff of the plan since round 1 (for a sliced seat, the part of it
-     inside its slice is what it must answer for);
-   - "answer resolved / not resolved / new blocker for each".
+2. Get the prompts for the seats the edits made stale (the sha changed with
+   them, and a seat can gain or lose its slice):
+
+   ```sh
+   greenbelay plan-panel --seats --round 2 <plan.md>
+   ```
+
+3. In each prompt, replace the `Add:` sentence with that reviewer's round-1
+   findings, that its patches were applied by `plan-apply` where they matched,
+   and the diff of the plan since round 1 (for a sliced seat, the part inside
+   its slice is what it must answer for). Keep the sentence that asks
+   "resolved / not resolved / new blocker". A `rework` seat the command does
+   not list gets the same prompt, under its block from
+   `greenbelay plan-sha --block` with its round-1 flags.
+4. Record round 2 as in step 4, before any edit, and record each later backend
+   re-run the same way: `section` reads only what is recorded.
 
 A round-1 reviewer may be resumed with `SendMessage` instead of a fresh
 launch. The hook counts the resumed round once the message STARTS with the
@@ -325,9 +309,10 @@ stdout lines) and the agent's reply has completed. A message without the block b
 reviewer stays stale.
 
 After round 2, only a `high` or blocking finding may change the body. A
-`medium` or `low` one gets no edit: it goes in step 7's review section, as
-`carried into implementation`, and the landed plan keeps it beside the
-body. An edit after round 2 makes backend stale, so a blocker that forces
+`medium` or `low` one gets no edit: record it as
+`--accept role#n --note role#n='carried into implementation'`, leave it out of
+`plan-apply`, and the landed plan keeps it beside the body. An edit after
+round 2 makes backend stale, so a blocker that forces
 one is applied as in step 4 (`plan-apply`, then the remainder), and
 backend alone re-runs on it.
 
@@ -348,7 +333,7 @@ accepted. It runs once per plan, and never on a step 8 delta.
    - "You are in Plan mode: read only. Do not create, edit or delete any
      file, and run no command with side effects (no install, build, commit
      or push).";
-   - the shared brief from step 2;
+   - the shared brief step 2 printed;
    - the plan's path;
    - each panel finding, one line with its disposition from step 4;
    - "Review the plan as a staff engineer. Report what the panel missed or
@@ -386,42 +371,37 @@ accepted. It runs once per plan, and never on a step 8 delta.
 
 Writing these never changes the body's sha, so the reviews stay bound.
 
-- **The `## Review panel` section**, under the H1, at most 5 lines of
-  **about 20 words each**. The person reads it after being away, working
-  on several projects, so it leads with the decision and says what comes
-  next:
-  1. `⚠ unreviewed: <why>`, only when the person asked to skip the panel;
-  2. `👉 **Decide:** <what the person must decide>`, or
+Once every round is recorded, in this order:
+
+1. **`## Full reviews (reference)`**, the last heading, above the machine
+   comment: each reviewer's verdict, findings, tokens and wall time, Codex's
+   included, as a plain section with no `<details>`.
+2. **Refresh the comment:**
+   `greenbelay plan-panel --write-comment <plan.md>`.
+3. **The `## Review panel` section**, under the H1, at most 5 lines of
+   **about 20 words each**. The person reads it after being away, so it leads
+   with the decision and says what comes next. These lines are yours:
+   - `⚠ unreviewed: <why>`, only when the person asked to skip the panel;
+   - `👉 **Decide:** <what the person must decide>`, or
      `none — approve if <the one-line bet>`;
-  3. `📍 <repositories> · <counts in words, or where the work stands once a phase ships> · next: <one action>. Panel: <roles>.`,
-     each role with the model it ran on (one model named once when every
-     seat ran on it), and Codex last.
-     - The counts come from `counts=` and read `6 phases`, `3 PRs`,
-       `2 releases`, `2 decisions` (from `person:`), `2 steps for you` (from
-       `steps:`, the actions only the person can run), `2 merge candidates`,
-       `3100 words`. Leave out a zero count, and use the singular for 1.
-     - Stay within about 20 words by dropping, in order: `words`, merge
-       candidates, PRs when equal to the repository count, then the list of
-       repositories (for `N repos`) when there are more than three. PRs
-       equal to the repository count are the usual case, so the example
-       leaves them out.
-     - For example
-       `📍 my-app · 6 phases · 2 releases · next: Phase 1. Panel: backend (fable-5-1), tui (sonnet-5-5), codex (gpt-6-astra).`,
-       or once work has shipped,
-       `📍 my-app · Phases 1–3 shipped · next: the nine agent files. Panel: backend, tui (sonnet-5-5).`;
-  4. `**Changed by review:**` up to 3 items;
-  5. `**Verdicts:**` the counts per verdict, any delta rework that went
-     to the person, the count of findings `carried into
-     implementation` (listed in the full reviews), the words as
-     presented → final (×ratio), and the `remove` and `merge` findings
-     accepted, for example
-     `**Verdicts:** 2 approve-with-changes; 3 carried; words 776 → 900 (×1.16); remove 1, merge 0.` Token counts and
-     timings go in the full reviews, not here.
-- **`## Full reviews (reference)`** as the last heading: each reviewer's
-  verdict, findings, tokens and wall time, Codex's included, as a plain
-  section with no `<details>`.
-- **The machine comment** as the last line:
-  `<!-- panel: repos=… adds=… reviewers=<roles> body-sha=<plan-sha --short> -->`.
+   - `**Changed by review:**` up to 3 items.
+
+   The counts line and the verdicts line are the verb's:
+
+   ```sh
+   greenbelay plan-review section <plan.md> --next "<one action>"
+   ```
+
+   It names on stdout the lines still open. It lists the seats and verdicts of
+   the last recorded round only, so add by hand: the earlier-round seats and
+   Codex (`codex (<model>)`, `codex: not installed` or `⚠ codex: <reason>`)
+   on the counts line; any delta rework that went to the person, Codex's
+   carried count, and the `remove` and `merge` findings accepted on the
+   verdicts line. A rerun replaces both lines, so add these after the last
+   one. When it exits 1 for no recorded reviews (skip, failed `record`), write
+   both lines by hand, in this shape:
+   `📍 my-app · 6 phases · 2 releases · next: Phase 1. Panel: backend (sonnet-5-5).`
+   and `**Verdicts:** 2 approve-with-changes; 3 carried; words 776 → 900 (×1.16).`
 
 Then call ExitPlanMode.
 
@@ -437,7 +417,9 @@ After ExitPlanMode is rejected with feedback:
    backend plus the reviewers of any area that is new, plus every seat
    bound to a slice that the change touched.
 3. Launch those once. Each prompt carries:
-   - the block's stdout lines (two with `--slice`);
+   - the stdout of `greenbelay plan-sha --block <plan.md>`, with the flags the
+     seat's `plan-panel` line ends with (two lines with `--slice`: the block
+     and `Your slice: …`);
    - `Delta.`;
    - the person's words, quoted;
    - the diff (for a sliced seat, the part inside its slice is what it
@@ -448,7 +430,8 @@ After ExitPlanMode is rejected with feedback:
    instead: the message starts with the fresh block and carries the same
    items; it counts once the reply completes.
 4. A `rework` from them becomes a 👉 decision, never a re-run.
-5. Update the review section, then call ExitPlanMode.
+5. Record the delta as in step 4, before any edit, then redo step 7 and call
+   ExitPlanMode.
 
 ## If the hook refuses
 
