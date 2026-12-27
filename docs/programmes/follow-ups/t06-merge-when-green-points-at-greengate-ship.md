@@ -46,3 +46,5 @@ gist: merge-when-green now calls `greengate ship <n>` for GitHub maintenance PRs
 - **Stays manual:** Forgejo (until `greengate.ship.forgejo-merge` has had one real merge), `rnd` PRs, the docs-only exemption and a `ship` exit 1. Step 2b (plan check), PR text and the handoff are unchanged.
 - **Pinned:** `tests/test_merge_when_green_ship.py` (9 tests; fails on the old text, passes on the new).
 - **Measurement:** the 14-day clock starts the day this PR merges (the merge commit's date). Thresholds are the greengate ship plan's: polls fall under 30%, exit 13 over 2%, exit 11 over 10%, any merge on an unjudged sha: roll the skill text back.
+
+2026-12-27: the 14-day measure crossed two thresholds (polls, pending exits); the ship path was rolled back (t08).

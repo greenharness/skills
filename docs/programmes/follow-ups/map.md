@@ -34,8 +34,18 @@ worth doing. Reached when no ticket here is open.
 - [dreamy-barrel](dreamy-barrel-decide-whether-the-cv-f289-optimizedeps-change-l.md): the `cv-f289` optimizeDeps change does not land. Its directory is gone on this host, so no diff survives to land; the ticket prunes the stale worktree record. `decided-by: agent (ADR-0080)`.
 - [t26](t26-forgejo-poll-recipe-real-forge-check.md): on the real homelab forge the installed `forgejo-recipes` poll prints one verdict per check, none lost or doubled: 47/47 on homelab PR #2426, 56/56 over two pages on PR #2434 with both failures named. The recipe does not change.
 - [t28](t28-worktree-sweep-after-t24.md): on 2026-12-24 the claim check answered for `skills` and the sweep removed one worktree, `skills-wt-patchy` (PR #168 merged at its head, owner gone). Under load the board still times out for other repositories until t31. `decided-by: agent (ADR-0080)`.
+- [t08](t08-merge-when-green-ship-measure.md): `merge-when-green` is rolled back off `greengate ship`. Over 13.5 days `gh pr checks` polls rose 4% (threshold: fall 30%) and pending exits ran at 38.5% (threshold: 10%). The line is in t06's Resolution. `decided-by: agent (ADR-0080)`.
+- [t09](t09-merge-when-green-forgejo-ship.md): closed as moot. t08 removed the `ship` path it asked about, so Forgejo stays on the curl recipe. `decided-by: agent (ADR-0080)`.
 
 ## Handoff
+
+2026-12-27, fold of t08 (skills PR #183, merged): t08 closed, its decision is in
+Decisions above, and its line is appended to t06's Resolution. t09 is decided and
+closed as moot. Filed from its leftovers:
+[hearty-cloud](hearty-cloud-refresh-the-installed-merge-when-green-after-pr.md),
+refresh the installed `merge-when-green` from a release holding PR #183, filed here.
+In the greengate map: ebony-bolt, `ship` reads a macOS job cancelled before a
+runner took it as red.
 
 2026-12-24, held run of frank-jester: closed. greengate PR #842 is in v6.25.0
 and later, and 6.25.1 is installed here. That release also carries f98 while
@@ -88,10 +98,8 @@ now reads `on`, but t09's handoff says it is unset. Nobody has checked whether
 a real Forgejo merge has gone through `greengate ship`; t09 stays held until one has.
 
 Open:
-- [t08](t08-merge-when-green-ship-measure.md), the 14-day measure, due
-  2026-12-27.
-- [t09](t09-merge-when-green-forgejo-ship.md), Forgejo stays manual until
-  `greengate.ship.forgejo-merge` has merged once.
+- [hearty-cloud](hearty-cloud-refresh-the-installed-merge-when-green-after-pr.md),
+  the installed `merge-when-green` after PR #183, ready.
 - [t35](t35-merge-when-green-accepts-behind-base-without-overlap.md), step 1d
   of `merge-when-green` accepts a clean head behind its base, ready.
 - [t36](t36-refresh-installed-tag-release-after-pr-143.md), the installed
