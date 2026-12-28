@@ -5,7 +5,7 @@
 #   scripts/check.sh            the source tree
 #   scripts/check.sh <dir>      an unpacked release, the same way (scan only)
 #
-# On the source tree it also compiles sweep.py and runs tests/*.py, as CI does.
+# On the source tree it also compiles sweep.py and merge_turn.py and runs tests/*.py, as CI does.
 #
 # A line that must name a pattern for a generic reason ends with
 # `check: allow (<why>)`.
@@ -43,10 +43,12 @@ done
 # The source tree also runs the Python tests CI runs; a release has no tests.
 if [ "$#" -eq 0 ]; then
     command -v python3 >/dev/null 2>&1 || { echo "check: python3 is missing" >&2; exit 2; }
-    echo "check: compile sweep.py"
     # compile() in memory: py_compile would write a __pycache__ into the checkout.
-    python3 -B -c 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")' \
-        "$root/parts/workflow/skills/worktree-sweep/sweep.py" || rc=1
+    for script in parts/workflow/skills/worktree-sweep/sweep.py parts/gate/skills/merge-when-green/merge_turn.py; do
+        echo "check: compile ${script##*/}"
+        python3 -B -c 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")' \
+            "$root/$script" || rc=1
+    done
     echo "check: sh -n retro-weekly"
     sh -n "$root/tools/retro-weekly/retro-weekly" || rc=1
     [ -x "$root/tools/retro-weekly/retro-weekly" ] || { echo "check: retro-weekly is not executable" >&2; rc=1; }

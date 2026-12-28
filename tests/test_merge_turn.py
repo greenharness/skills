@@ -1,0 +1,346 @@
+"""merge_turn.py keeps green PRs in line, on a real bare repository."""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "parts/gate/skills/merge-when-green/merge_turn.py"
+spec = importlib.util.spec_from_file_location("merge_turn", SCRIPT)
+merge_turn = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = merge_turn  # dataclasses looks its module up
+with mock.patch.object(sys, "dont_write_bytecode", True):
+    spec.loader.exec_module(merge_turn)
+
+REF = "refs/merge-turn/main"
+MINUTE = 60
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True,
+                          text=True, timeout=30).stdout.strip()
+
+
+class Clock:
+    """Time that moves only when the test or a sleep moves it."""
+
+    def __init__(self):
+        self.now = 1_000_000.0
+        self.on_sleep = None
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+        if self.on_sleep:
+            self.on_sleep()
+
+
+class Remote(unittest.TestCase):
+    def setUp(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
+                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+                   # No background maintenance after each fetch and push: it
+                   # is most of the processes a loaded gate would pay for.
+                   GIT_CONFIG_COUNT="3", GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
+                   GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0",
+                   GIT_CONFIG_KEY_2="receive.autogc", GIT_CONFIG_VALUE_2="false")
+        patch = mock.patch.dict(os.environ, env, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.bare = self.dir / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.bare)], check=True, timeout=30)
+        self.seed = self.clone("seed")
+        git(self.seed, "commit", "-q", "--allow-empty", "-m", "start")
+        git(self.seed, "push", "-q", "origin", "HEAD:main")
+        self.clock = Clock()
+
+    def clone(self, name):
+        path = self.dir / name
+        subprocess.run(["git", "clone", "-q", str(self.bare), str(path)], check=True, capture_output=True, timeout=30)
+        return path
+
+    def run_turn(self, command, worktree, pr=None, *extra):
+        argv = [command, "--repo", str(worktree), "--base", "main", *extra]
+        if pr is not None:
+            argv += ["--pr", str(pr)]
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = merge_turn.main(argv, clock=self.clock, sleep=self.clock.sleep)
+        return rc, out.getvalue(), err.getvalue()
+
+    def take(self, worktree, pr, *extra):
+        return self.run_turn("take", worktree, pr, *extra)
+
+    def leave(self, worktree, pr):
+        return self.run_turn("leave", worktree, pr)
+
+    def ref_sha(self):
+        return git(self.bare, "for-each-ref", "--format=%(objectname)", REF)
+
+    def line(self):
+        return json.loads(git(self.bare, "log", "-1", "--format=%B", REF))
+
+    def write_line(self, message):
+        """Put `message` in the ref, as another writer would."""
+        commit = git(self.seed, "commit-tree", git(self.seed, "rev-parse", "HEAD^{tree}"), "-m", message)
+        git(self.seed, "push", "-q", "-f", "origin", f"{commit}:{REF}")
+
+    def prs(self):
+        return [e["pr"] for e in self.line()]
+
+
+class Line(Remote):
+    def test_two_processes_at_once(self):
+        trees = [self.clone("a"), self.clone("b")]
+        running = [subprocess.Popen(
+            [sys.executable, "-B", str(SCRIPT), "take", "--repo", str(tree), "--base", "main", "--pr", str(pr)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for pr, tree in enumerate(trees, 1)]
+        outputs = [p.communicate(timeout=60) for p in running]
+        self.assertEqual(sorted(p.returncode for p in running), [0, 75], outputs)
+        self.assertEqual(sorted(self.prs()), [1, 2])
+
+    def test_first_come_first_served_and_leave_passes_the_turn(self):
+        a, b, c = self.clone("a"), self.clone("b"), self.clone("c")
+        self.assertEqual(self.take(a, 1)[0], 0)
+        rc, out, _ = self.take(b, 2)
+        self.assertEqual((rc, out), (75, "waiting: #1 holds the turn on main, 1 ahead of #2\n"))
+        self.assertIn("2 ahead of #3", self.take(c, 3)[1])
+        self.assertEqual(self.take(a, 1)[0], 0)
+        self.assertEqual(self.prs(), [1, 2, 3])
+        self.assertEqual(self.leave(a, 1)[0], 0)
+        self.assertEqual(self.leave(a, 1)[0], 0)  # absent is success
+        self.assertEqual(self.take(c, 3)[0], 75)
+        self.assertEqual(self.take(b, 2)[0], 0)
+        self.assertEqual(self.leave(b, 2)[0], 0)
+        self.assertEqual(self.take(c, 3)[0], 0)
+
+    def test_an_entry_without_a_beat_for_30_minutes_is_dropped(self):
+        a, b = self.clone("a"), self.clone("b")
+        self.take(a, 1)
+        self.clock.now += 10 * MINUTE
+        self.take(b, 2)
+        self.clock.now += 20 * MINUTE  # exactly 30 minutes: still live
+        self.assertEqual(self.take(b, 2)[0], 75)
+        self.clock.now += 1
+        self.assertEqual(self.take(b, 2)[0], 0)
+        self.assertEqual(self.prs(), [2])
+        rc, out, _ = self.take(a, 1)
+        self.assertEqual(rc, 75)
+        self.assertTrue(out.startswith("waiting:"), out)
+
+    def test_an_entry_held_for_2_hours_is_dropped_and_told_so(self):
+        a, b = self.clone("a"), self.clone("b")
+        self.take(a, 1)
+        self.take(b, 2)
+        line = self.line()
+        # Both just renewed, and #1 has held the turn for exactly 2 hours.
+        self.clock.now += 2 * 60 * MINUTE
+        for entry in line:
+            entry["beat"] = int(self.clock.now)
+        self.write_line(json.dumps(line))
+        self.assertEqual(self.take(b, 2)[0], 75)
+        self.clock.now += 1
+        rc, out, _ = self.take(a, 1)
+        self.assertEqual(rc, 75)
+        self.assertTrue(out.startswith("place expired; rejoined at position 2; "), out)
+        self.assertEqual(self.prs(), [2, 1])
+
+    def test_a_long_land_keeps_the_turn_through_renewals(self):
+        a, b = self.clone("a"), self.clone("b")
+        self.take(a, 1)
+        self.take(b, 2)
+        held = self.line()[0]["held"]
+        start, beats = self.clock.now, [self.clock.now]
+        while self.clock.now < start + 45 * MINUTE:
+            self.clock.now += 9 * MINUTE  # one bounded receipt wait
+            self.assertEqual(self.take(a, 1)[0], 0)
+            beats.append(self.clock.now)
+            self.assertEqual(self.take(b, 2)[0], 75)
+        self.assertLess(max(later - earlier for earlier, later in zip(beats, beats[1:])), 20 * MINUTE)
+        self.assertEqual(self.prs(), [1, 2])
+        self.assertEqual(self.line()[0]["held"], held)
+
+    def test_a_lost_lease_retries_and_keeps_both_entries(self):
+        a, b = self.clone("a"), self.clone("b")
+        hook = a / ".git/hooks/pre-push"
+        other = [sys.executable, "-B", str(SCRIPT), "take", "--repo", str(b), "--base", "main", "--pr", "2"]
+        marker = self.dir / "raced"
+        hook.write_text("#!/bin/sh\n"
+                        f"[ -e '{marker}' ] && exit 0\n"
+                        f": > '{marker}'\n"
+                        + " ".join(f"'{word}'" for word in other) + "\nexit 0\n")
+        hook.chmod(0o755)
+        # The hook's take uses the real clock, so this one must agree with it.
+        self.clock.now = merge_turn.time.time()
+        rc, out, err = self.take(a, 1)
+        self.assertTrue(marker.exists())
+        self.assertEqual(rc, 75, out + err)
+        self.assertEqual(self.prs(), [2, 1])
+
+    def test_missing_remote_exits_1_and_writes_nothing(self):
+        a = self.clone("a")
+        git(a, "remote", "set-url", "origin", str(self.dir / "missing"))
+        rc, out, err = self.take(a, 1)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("next: git -C", err)
+        self.assertEqual(self.ref_sha(), "")
+
+    def test_unparsable_ref_exits_1_and_writes_nothing(self):
+        a = self.clone("a")
+        for message in ("not json", '{"pr":1}', '[{"pr":true,"owner":"0","since":1,"beat":1,"held":null}]'):
+            with self.subTest(message=message):
+                self.write_line(message)
+                before = self.ref_sha()
+                for command, pr in (("take", 1), ("leave", 1), ("status", None)):
+                    rc, _, err = self.run_turn(command, a, pr)
+                    self.assertEqual(rc, 1)
+                    self.assertIn(f"push origin --delete {REF}", err)
+                self.assertEqual(self.ref_sha(), before)
+
+    def test_another_worktree_on_the_same_pr_gets_10(self):
+        a, b = self.clone("a"), self.clone("b")
+        self.take(a, 1)
+        before = self.ref_sha()
+        rc, out, _ = self.take(b, 1)
+        self.assertEqual(rc, 10)
+        self.assertRegex(out, r"owner [0-9a-f]{8}, expires \d\d:\d\d UTC")
+        self.assertEqual(self.leave(b, 1)[0], 10)
+        self.assertEqual(self.ref_sha(), before)
+
+    def test_status_prints_the_line_and_writes_nothing(self):
+        a, b = self.clone("a"), self.clone("b")
+        self.assertEqual(self.run_turn("status", a)[1], "no one in line\n")
+        self.take(a, 1)
+        self.take(b, 2)
+        self.clock.now += 3 * MINUTE
+        before = self.ref_sha()
+        rc, out, _ = self.run_turn("status", a)
+        rows = out.splitlines()
+        self.assertEqual(rc, 0)
+        self.assertRegex(rows[0], r"1  #1 .* beat  3m ago  holding$")
+        self.assertRegex(rows[1], r"2  #2 .* beat  3m ago  waiting$")
+        self.assertTrue(all(len(row) < 80 for row in rows))
+        self.assertEqual(self.ref_sha(), before)
+
+    def test_a_pre_receive_refusal_exits_1(self):
+        a = self.clone("a")
+        hook = self.bare / "hooks/pre-receive"
+        hook.write_text("#!/bin/sh\necho no turns here >&2\nexit 1\n")
+        hook.chmod(0o755)
+        rc, out, err = self.take(a, 1)
+        self.assertEqual((rc, out), (1, ""))
+        self.assertIn("no turns here", err)
+        self.assertEqual(self.ref_sha(), "")
+
+    def test_a_waiting_poll_that_finds_itself_first_stamps_held(self):
+        a, b = self.clone("a"), self.clone("b")
+        self.take(a, 1)
+
+        def pass_the_turn():
+            self.clock.on_sleep = None
+            self.assertEqual(self.leave(a, 1)[0], 0)
+
+        self.clock.on_sleep = pass_the_turn
+        rc, out, _ = self.take(b, 2, "--wait", "540")
+        self.assertEqual((rc, out.splitlines()[-1]), (0, "held: #2 has the turn on main"))
+        self.assertEqual(self.line()[0]["held"], int(self.clock.now))
+
+    def test_waiting_ends_inside_the_budget_and_only_reads(self):
+        a, b = self.clone("a"), self.clone("b")
+        self.take(a, 1)
+        start = self.clock.now
+        shas = []
+        self.clock.on_sleep = lambda: shas.append(self.ref_sha())
+        self.assertEqual(self.take(b, 2, "--wait", "60")[0], 75)
+        self.assertEqual(self.clock.now - start, 60)
+        self.assertEqual(set(shas), {self.ref_sha()})
+
+    def test_usage_exits_2(self):
+        a = self.clone("a")
+        self.assertEqual(self.take(a, 1, "--wait", "541")[0], 2)
+        self.assertEqual(self.take(a, 0)[0], 2)
+        self.assertEqual(self.run_turn("status", a, None, "--base", "a..b")[0], 2)
+
+
+class StarvedPr(Remote):
+    """Five PRs green at once on one base; the small one is last to merge."""
+
+    PRS = (1, 2, 3, 4, 5)  # 5 is the small PR
+
+    def setUp(self):
+        super().setUp()
+        hub = self.clone("hub")
+        self.trees = {}
+        for pr in self.PRS:
+            tree = self.dir / f"pr{pr}"
+            git(hub, "worktree", "add", "-q", "-b", f"pr{pr}", str(tree), "origin/main")
+            (tree / f"file{pr}").write_text(f"{pr}\n")
+            git(tree, "add", f"file{pr}")
+            git(tree, "commit", "-q", "-m", f"pr{pr}")
+            self.trees[pr] = tree
+        self.rebases = dict.fromkeys(self.PRS, 0)
+
+    def has_base_tip(self, pr):
+        git(self.trees[pr], "fetch", "-q", "origin", "main")
+        return subprocess.run(["git", "-C", str(self.trees[pr]), "merge-base", "--is-ancestor", "origin/main",
+                               "HEAD"], timeout=30).returncode == 0
+
+    def rebase_and_run_ci(self, pr):
+        git(self.trees[pr], "rebase", "-q", "origin/main")
+        self.rebases[pr] += 1
+        self.clock.now += 8 * MINUTE
+
+    def merge(self, pr):
+        tree = self.trees[pr]
+        base = git(self.bare, "rev-parse", "main")
+        self.assertEqual(git(tree, "merge-base", base, "HEAD"), base, f"#{pr} merged without the base tip")
+        commit = git(tree, "commit-tree", "HEAD^{tree}", "-p", base, "-p", "HEAD", "-m", f"merge #{pr}")
+        git(tree, "push", "-q", "origin", f"{commit}:main")
+
+    def test_without_turns_the_small_pr_rebases_once_per_merge(self):
+        waiting = list(self.PRS)
+        while waiting:
+            # One CI lap: every head was green; the first still current merges,
+            # which leaves every other one behind.
+            merged = next(pr for pr in waiting if self.has_base_tip(pr))
+            self.merge(merged)
+            waiting.remove(merged)
+            for pr in waiting:
+                if not self.has_base_tip(pr):
+                    self.rebase_and_run_ci(pr)
+        self.assertEqual(self.rebases[5], 4)
+
+    def test_with_turns_every_pr_rebases_at_most_once(self):
+        for pr in self.PRS:
+            self.take(self.trees[pr], pr)
+        waiting = list(self.PRS)
+        while waiting:
+            pr = waiting[0]
+            self.assertEqual(self.take(self.trees[pr], pr)[0], 0)
+            for behind in waiting[1:2]:
+                self.assertEqual(self.take(self.trees[behind], behind)[0], 75)
+            if not self.has_base_tip(pr):
+                self.rebase_and_run_ci(pr)
+                self.assertEqual(self.take(self.trees[pr], pr)[0], 0)
+            self.merge(pr)
+            self.assertEqual(self.leave(self.trees[pr], pr)[0], 0)
+            waiting.remove(pr)
+        self.assertEqual(self.rebases, {1: 0, 2: 1, 3: 1, 4: 1, 5: 1})
+
+
+if __name__ == "__main__":
+    unittest.main()
