@@ -215,7 +215,10 @@ In step 1d of `merge-when-green`:
   (`held: #999999 has the turn on _probe`), `status` 5.2 s and 4.4 s (one row, then `no one in line`), `leave` 9.0 s.
 - Phase 1b: in `push_gates.rs`, the line's commit to `refs/merge-turn/main` is neither refused nor gated;
   a commit with a parent, or with files, under that prefix, and the same commit on a branch, still are.
-  Then `take`, `status` and `leave` on homelab's Forgejo with the installed greengate, timed.
+  Observed 2026-12-28 in a clone of homelab with a bare remote, git running the real hook: greengate 6.26.0
+  refuses `take` (`push refused: 3 push gates have not run`, exit 1); this branch's 6.27.0 build lets it
+  through (exit 0, 1.9 s, the ref is on the remote) and `leave` too.
+  After the release: `take`, `status` and `leave` on homelab's Forgejo with the installed greengate, timed.
 - Phase 2: `cargo test --locked --test catalog_tarball -- --ignored` passes on the grh pin commit; the installed `SKILL.md` and `merge_turn.py` equal the release's files.
 - Phase 3: the homelab PR lands with `take` and `leave` on the live ref: `status` shows its entry
   while it holds and not after; at most one rebase after `take` exits 0, unless a merger outside the line
