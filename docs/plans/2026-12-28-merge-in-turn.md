@@ -85,8 +85,8 @@ covers both, so a script of about 200 lines on git alone does.
 `merge_turn.py`, beside the skill, keeps the line in one ref on the
 repository's own remote, `refs/merge-turn/<base>`: a commit with an empty tree
 whose message is a JSON list, oldest first, of `{pr, owner, since, beat, held}`.
-The owner is the first 8 hex characters of a sha256 over host name and worktree path:
-a resumed session keeps its place, and a public remote learns neither.
+The owner is a random 8-hex id kept in the worktree's own git directory (`merge-turn-owner`):
+a resumed session keeps its place, and a public remote learns neither host nor path.
 
 Reading is `git ls-remote`, then a fetch with `--no-write-fetch-head`. Every write
 is one `git push --porcelain --force-with-lease=<ref>:<sha read>` (empty for a new
@@ -94,7 +94,7 @@ ref), so two writers never both win. A stale lease, or a ref that moved or could
 locked, is a lost race: read again and retry, 8 times with jitter, then exit 75 with `ref busy`. Any
 other rejection exits 1. The pre-push hook runs and is not bypassed. git never prompts
 (stdin `/dev/null`, `GIT_TERMINAL_PROMPT=0`, ssh `BatchMode=yes`), runs under `LC_ALL=C`,
-and each call has a 60 s timeout, which exits 1.
+and each call has a 60 s timeout, which exits 1. A signal stops git and its hook, then exits 128+n.
 
 - `take --repo <worktree> --base <base> --pr <n> [--wait S]` joins the back of the
   line, or refreshes the PR's `beat`, once per call. The first live entry holds the
@@ -134,6 +134,8 @@ In step 1d of `merge-when-green`:
   never start another land. Require a successful land receipt and green checks,
   then `take` and 1d again. A 75 from `take` while holding means ownership is not
   confirmed: do not merge, wait for the turn again.
+- `leave` that exits non-zero is run again, at most 3 times, then the 30-minute expiry is said;
+  a merge already made stands.
 - `leave` on every other end: a red gate or check, a conflict, a review finding, a stop.
   Take a new place once the problem is fixed.
 - `take` exits 10: another worktree is merging this PR; report it and stop.
@@ -148,14 +150,14 @@ In step 1d of `merge-when-green`:
 - [x] Phase 1 (skills): the script, its tests and step 1d:
   `parts/gate/skills/merge-when-green/merge_turn.py`,
   `parts/gate/skills/merge-when-green/SKILL.md`, `tests/test_merge_turn.py`,
-  `tests/test_merge_when_green_base_current.py`, `scripts/check.sh` (compile the script).
+  `tests/test_merge_when_green_base_current.py`, `scripts/check.sh` (compile the script). A test
+  asserts that the commit `take` pushes has no parent and git's empty tree (greengate's exemption depends on both).
 - [ ] Phase 1b (greengate): a push of the line owes no push gate, as a ticket-id
   reservation does: `is_reservation` accepts a parentless empty-tree commit under
   `refs/merge-turn/` too, and nothing else. `crates/greengate-runtime/src/pushrefs.rs`,
   `crates/greengate/tests/it/push_gates.rs`, `changes/merge-turn-refs-owe-no-gate.md`;
   release greengate and `brew upgrade greengate` on this Mac (the hooks run `/usr/local/bin/greengate`).
-- [ ] Phase 2 (skills release, then grh): a test asserts that the commit `take` pushes has no
-  parent and git's empty tree (greengate's exemption depends on both); tag skills v0.41.0; in grh's
+- [ ] Phase 2 (skills release, then grh): tag skills v0.41.0; in grh's
   `catalog.toml` move both pins (`skills_version` with its sha256, and `retro-weekly`'s version
   and four sha256s), bump grh in `Cargo.toml` and `Cargo.lock`, write its `CHANGELOG.md`; release
   grh, upgrade this Mac's grh to it (the catalog is compiled in), then `grh install greengate workflow`;
@@ -189,15 +191,16 @@ In step 1d of `merge-when-green`:
   exempts only `refs/programmes/ids/`. Skipping the hook, or storing the line in the
   ticket-id namespace, would go around the gate; naming the second namespace keeps its rule.
   On a machine with an older greengate, `take` exits 1 and the skill goes on as today.
+- 2026-12-28, implementation review: the owner is a random id kept in the worktree, not a hash of
+  the host name, which macOS changes with the network (a resumed session would have got exit 10).
 
 ## Verification
 
 - Phase 1, `tests/test_merge_turn.py`, against a real bare repository:
   - two processes that `take` at once: exactly one exits 0, the other 75;
   - first come, first served over three PRs, and `leave` passes the turn on;
-  - a simulated 45-minute land, including host-slot waiting, renews through bounded
-    receipt waits: heartbeat gaps stay below 20 minutes, another live waiter never
-    takes over, and only one land is started;
+  - over a simulated 45-minute land renewed every 9 minutes, a live waiter never takes over
+    (one land, and gaps below 20 minutes, are instructions: the step 1d text pins hold them);
   - an entry past 30 minutes without a beat, or 2 hours held, is skipped and dropped (clock and poll
     interval are injected, so no test sleeps);
   - a lost lease retries and keeps both entries; a missing remote or unparsable ref exits 1 and writes nothing;
@@ -208,7 +211,8 @@ In step 1d of `merge-when-green`:
     turns every PR merges after at most one rebase, and each merged head contains the base's tip.
 - Phase 1, by hand: `take`, `status` and `leave` on the skills remote itself,
   timed, through the real pre-push hook (homelab's is checked in Phase 1b). Over 10 s per write, the
-  release waits.
+  release waits. Observed 2026-12-28 on `refs/merge-turn/_probe`, all exit 0: `take` 6.8 s and 8.0 s
+  (`held: #999999 has the turn on _probe`), `status` 5.2 s and 4.4 s (one row, then `no one in line`), `leave` 9.0 s.
 - Phase 1b: in `push_gates.rs`, the line's commit to `refs/merge-turn/main` is neither refused nor gated;
   a commit with a parent, or with files, under that prefix, and the same commit on a branch, still are.
   Then `take`, `status` and `leave` on homelab's Forgejo with the installed greengate, timed.

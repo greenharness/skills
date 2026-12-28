@@ -29,7 +29,7 @@ class BaseCurrent(unittest.TestCase):
     def test_the_turn_is_pinned(self):
         for s in ("merge_turn.py take --repo <worktree> --base <base> --pr <n> --wait 540",
                   "While the checks have not finished, wait for them on the present head (step 2) and do not rebase",
-                  "merge-tree --write-tree origin/<base> <head-sha>` exits 1) is rebased at once, outside the line",
+                  "merge-tree --write-tree origin/<base> <head-sha>` exits 1) is rebased at once",
                   "Right before the merge, after the checks are green and the review holds",
                   "alone in its command, in the foreground, with a Bash `timeout` of 600000 ms",
                   "for as long as it exits 75",
@@ -39,7 +39,9 @@ class BaseCurrent(unittest.TestCase):
                   "Exit 0: the turn is yours. Read 1d again",
                   "`rc=0`: merge, then `leave`",
                   "follow its receipt with bounded waits of at most 9 minutes",
-                  "keeping heartbeat gaps below 20 minutes throughout gates and CI",
+                  "keeping heartbeat gaps below 20 minutes throughout gates, CI and the review re-check",
+                  "outside the line: as in **In turn** below, but with no `take`",
+                  "`leave` itself exits non-zero: run it again, at most 3 times",
                   "renew and resume the same receipt, never start another land",
                   "Require a successful land receipt and green checks, then `take` and read 1d again",
                   "A 75 from `take` while you held the turn means ownership is not confirmed: do not merge",
@@ -75,6 +77,7 @@ class BaseCurrent(unittest.TestCase):
         rnd = TEXT[TEXT.index("- **Merge** as in step 4"):]
         self.assertIn("step 1d, read again", rnd.splitlines()[0])
         self.assertIn("`take` exits 0", rnd.splitlines()[0])
+        self.assertIn("on `rc=1` go **In turn** (1d) and keep the place", rnd.splitlines()[0])
 
     def test_extracted_command_rc_0_1_128(self):
         cmd = re.search(r"git -C <worktree> fetch[^\n]*", STEP).group(0)

@@ -6,18 +6,18 @@ list, oldest first, of {pr, owner, since, beat, held}. Every write is one push
 with a lease on the sha that was read, so two writers never both win.
 
 Exit codes: 0 held / left / printed, 75 waiting, 10 the PR's live entry belongs
-to another worktree, 1 the ref cannot be read or written, 2 usage.
+to another worktree, 1 the ref cannot be read or written, 2 usage, 128+n when
+signal n ended it.
 """
 import argparse
-import hashlib
 import json
 import math
 import os
 import random
 import re
+import secrets
 import shlex
 import signal
-import socket
 import subprocess
 import sys
 import time
@@ -28,7 +28,7 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_NOT_OWNER = 10
 EXIT_WAITING = 75
-EXIT_INTERRUPTED = 130
+EXIT_SIGNALLED = 128
 
 BEAT_LIMIT = 30 * 60
 HELD_LIMIT = 2 * 60 * 60
@@ -36,7 +36,9 @@ POLL_SECONDS = 15
 MAX_WAIT = 540
 LOST_RACE_RETRIES = 8
 GIT_TIMEOUT = 60
+KILL_GRACE = 2
 REMOTE = "origin"
+OWNER_PATTERN = r"[0-9a-f]{8}"
 
 # What a push says when another writer got there first. A ref that moved is
 # also detected by reading it again, whatever the words are.
@@ -70,6 +72,14 @@ class TurnError(Exception):
 
 class RefBusy(Exception):
     """Every retry lost the race for the ref."""
+
+
+class Signalled(BaseException):
+    """A signal that ends the script, once git and its children are stopped."""
+
+    def __init__(self, number):
+        super().__init__(number)
+        self.number = number
 
 
 # the line: calculations
@@ -120,7 +130,7 @@ def parse(message):
             raise ValueError("not an entry")
         if not (_is_int(row["pr"]) and row["pr"] > 0):
             raise ValueError("bad pr")
-        if not (isinstance(row["owner"], str) and re.fullmatch(r"[0-9a-f]{8}", row["owner"])):
+        if not (isinstance(row["owner"], str) and re.fullmatch(OWNER_PATTERN, row["owner"])):
             raise ValueError("bad owner")
         if not (_is_int(row["since"]) and _is_int(row["beat"])):
             raise ValueError("bad time")
@@ -141,6 +151,7 @@ class Ref:
         self.repo = repo
         self.base = base
         self.name = f"refs/merge-turn/{base}"
+        self.locked = None  # the refusal, when the last write met a lock
         self.env = {k: v for k, v in os.environ.items()
                     if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
                                  "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE")}
@@ -184,8 +195,26 @@ class Ref:
             raise TurnError(f"git {args[0]} failed (exit {done.returncode})", self.command(*args))
         return done.stdout.strip()
 
-    def worktree(self):
-        return os.path.realpath(self._git("rev-parse", "--show-toplevel"))
+    def owner(self):
+        """This worktree's random id, kept in its git directory.
+
+        Not derived from the host or the path: a laptop's host name changes
+        with its network, and the id is pushed to the remote.
+        """
+        path = os.path.join(self._git("rev-parse", "--absolute-git-dir"), "merge-turn-owner")
+        try:
+            try:
+                with open(path, "x", encoding="ascii") as created:
+                    created.write(secrets.token_hex(4))
+            except FileExistsError:
+                pass  # an earlier call wrote it
+            with open(path, encoding="ascii") as kept:
+                owner = kept.read()
+        except (OSError, UnicodeError) as error:
+            raise TurnError(f"cannot keep this worktree's id: {error}", f"ls -l {shlex.quote(path)}") from error
+        if not re.fullmatch(OWNER_PATTERN, owner):
+            raise TurnError(f"not a worktree id in {path}", f"rm {shlex.quote(path)}")
+        return owner
 
     def check_name(self):
         return self._run("check-ref-format", self.name).returncode == 0
@@ -218,6 +247,7 @@ class Ref:
 
     def write(self, expected, entries):
         """Push the line over `expected`; False when the race was lost."""
+        self.locked = None
         tree = self._git("mktree")
         commit = self._git("commit-tree", tree, "-m", serialize(entries))
         done = self._run("push", "--porcelain", f"--force-with-lease={self.name}:{expected}",
@@ -231,20 +261,31 @@ class Ref:
         sys.stderr.write(done.stderr)
         if done.returncode == 0:
             return True
-        if any(word in reason for reason in reasons for word in RACE_REASONS) or self.sha() != expected:
+        if self.sha() != expected or any("stale info" in reason for reason in reasons):
+            return False
+        if any(word in reason for reason in reasons for word in RACE_REASONS):
+            self.locked = reasons[0]
             return False
         for reason in reasons:
             print(reason, file=sys.stderr)
         raise TurnError(f"push of {self.name} refused (exit {done.returncode})",
-                        self.command("push", "--dry-run", REMOTE, f"{commit}:{self.name}"))
+                        "the same command again once the reason above is gone")
 
 
 def _kill_group(process):
-    """Stop git and the hooks or ssh it started: they share its own session."""
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        return  # it already ended
+    """Stop git and the hooks or ssh it started: they share its own session.
+
+    SIGTERM first, so that git removes its lock files.
+    """
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, number)
+        except (ProcessLookupError, PermissionError):
+            return  # nothing of the group is left
+        try:
+            process.wait(timeout=KILL_GRACE)
+        except subprocess.TimeoutExpired:
+            continue
 
 
 def update(ref, change, clock, sleep):
@@ -259,9 +300,11 @@ def update(ref, change, clock, sleep):
         if line is None:
             continue
         sha, entries = line
-        wanted, result = change(entries, int(math.floor(clock())))
+        wanted, result = change(entries, math.floor(clock()))
         if wanted is None or ref.write(sha, wanted):
             return result
+    if ref.locked:
+        raise TurnError(f"{ref.name} stayed locked: {ref.locked}", ref.command("ls-remote", REMOTE, ref.name))
     raise RefBusy()
 
 
@@ -291,7 +334,7 @@ class Gone:
 
 @dataclass(frozen=True)
 class Taken:
-    state: "Held | Waiting | Foreign"
+    state: "Held | Waiting | Foreign | Gone"
     rejoined_at: "int | None" = None
 
 
@@ -352,17 +395,16 @@ def foreign_line(pr, foreign):
     return f"#{pr} is held by another worktree (owner {foreign.owner}, expires {utc(foreign.until)})"
 
 
-def take(ref, pr, owner, wait, clock, sleep):
-    deadline = clock() + wait
+def take(ref, pr, owner, wait, clock, sleep, monotonic):
+    deadline = monotonic() + wait
     taken = update(ref, join(pr, owner), clock, sleep)
     state = taken.state
     took = 0.0
-    while isinstance(state, Waiting) and clock() + POLL_SECONDS + took <= deadline:
+    while isinstance(state, Waiting) and monotonic() + POLL_SECONDS + took <= deadline:
         sleep(POLL_SECONDS)
-        started = clock()
-        polled = update(ref, claim_if_first(pr, owner), clock, sleep)
-        took = clock() - started
-        state = polled
+        started = monotonic()
+        state = update(ref, claim_if_first(pr, owner), clock, sleep)
+        took = monotonic() - started
     prefix = "" if taken.rejoined_at is None else f"place expired; rejoined at position {taken.rejoined_at}; "
     if isinstance(state, Foreign):
         print(foreign_line(pr, state))
@@ -373,8 +415,10 @@ def take(ref, pr, owner, wait, clock, sleep):
     if isinstance(state, Gone):
         print(f"{prefix}waiting: #{pr} is no longer in line on {ref.base}; take again to rejoin")
         return EXIT_WAITING
-    print(f"{prefix}waiting: #{state.first} holds the turn on {ref.base}, {state.ahead} ahead of #{pr}")
-    return EXIT_WAITING
+    if isinstance(state, Waiting):
+        print(f"{prefix}waiting: #{state.first} holds the turn on {ref.base}, {state.ahead} ahead of #{pr}")
+        return EXIT_WAITING
+    raise AssertionError(f"unknown state {state!r}")
 
 
 def leave(ref, pr, owner, clock, sleep):
@@ -431,7 +475,7 @@ def build_parser():
     return parser
 
 
-def main(argv=None, clock=time.time, sleep=time.sleep):
+def main(argv=None, clock=time.time, sleep=time.sleep, monotonic=time.monotonic):
     parser = build_parser()
     try:
         args = parser.parse_args(argv)
@@ -439,25 +483,30 @@ def main(argv=None, clock=time.time, sleep=time.sleep):
         return stop.code
     try:
         ref = Ref(args.repo, args.base)
-        owner_of = ref.worktree()
         if not ref.check_name():
             print(f"merge_turn.py: not a branch name: {args.base}", file=sys.stderr)
             return EXIT_USAGE
         if args.command == "status":
             return status(ref, clock, sleep)
-        owner = hashlib.sha256(f"{socket.gethostname()}\0{owner_of}".encode()).hexdigest()[:8]
+        owner = ref.owner()
         if args.command == "leave":
             return leave(ref, args.pr, owner, clock, sleep)
-        return take(ref, args.pr, owner, args.wait, clock, sleep)
+        return take(ref, args.pr, owner, args.wait, clock, sleep, monotonic)
     except RefBusy:
         print(f"ref busy: refs/merge-turn/{args.base} kept moving; run the command again")
         return EXIT_WAITING
     except TurnError as error:
         print(f"merge_turn.py: {error.what}\nnext: {error.next_command}", file=sys.stderr)
         return EXIT_FAILED
-    except KeyboardInterrupt:
-        return EXIT_INTERRUPTED
+    except Signalled as stop:
+        return EXIT_SIGNALLED + stop.number
+
+
+def _raise_signalled(number, _frame):
+    raise Signalled(number)
 
 
 if __name__ == "__main__":
+    for ending in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(ending, _raise_signalled)
     sys.exit(main())

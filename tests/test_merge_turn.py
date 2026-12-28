@@ -4,9 +4,12 @@ import importlib.util
 import io
 import json
 import os
+import shlex
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -79,7 +82,7 @@ class Remote(unittest.TestCase):
             argv += ["--pr", str(pr)]
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = merge_turn.main(argv, clock=self.clock, sleep=self.clock.sleep)
+            rc = merge_turn.main(argv, clock=self.clock, sleep=self.clock.sleep, monotonic=self.clock)
         return rc, out.getvalue(), err.getvalue()
 
     def take(self, worktree, pr, *extra):
@@ -164,13 +167,11 @@ class Line(Remote):
         self.take(first_tree, 1)
         self.take(second_tree, 2)
         held = self.line()[0]["held"]
-        start, beats = self.clock.now, [self.clock.now]
+        start = self.clock.now
         while self.clock.now < start + 45 * MINUTE:
             self.clock.now += 9 * MINUTE  # one bounded receipt wait
             self.assertEqual(self.take(first_tree, 1)[0], 0)
-            beats.append(self.clock.now)
             self.assertEqual(self.take(second_tree, 2)[0], 75)
-        self.assertLess(max(later - earlier for earlier, later in zip(beats, beats[1:])), 20 * MINUTE)
         self.assertEqual(self.prs(), [1, 2])
         self.assertEqual(self.line()[0]["held"], held)
 
@@ -182,10 +183,10 @@ class Line(Remote):
         hook.write_text("#!/bin/sh\n"
                         f"[ -e '{marker}' ] && exit 0\n"
                         f": > '{marker}'\n"
-                        + " ".join(f"'{word}'" for word in other) + "\nexit 0\n")
+                        + shlex.join(other) + "\nexit 0\n")
         hook.chmod(0o755)
         # The hook's take uses the real clock, so this one must agree with it.
-        self.clock.now = merge_turn.time.time()
+        self.clock.now = time.time()
         rc, out, err = self.take(first_tree, 1)
         self.assertTrue(marker.exists())
         self.assertEqual(rc, 75, out + err)
@@ -253,6 +254,73 @@ class Line(Remote):
         rc, out, err = self.take(first_tree, 1)
         self.assertEqual((rc, out), (1, ""))
         self.assertIn("no turns here", err)
+        self.assertEqual(self.ref_sha(), "")
+
+    def test_a_resumed_worktree_keeps_its_place_when_the_host_name_changes(self):
+        tree = self.clone("a")
+        self.take(tree, 1)
+        owner = self.line()[0]["owner"]
+        with mock.patch("socket.gethostname", return_value="elsewhere"):
+            self.assertEqual(self.take(tree, 1)[0], 0)
+        self.assertEqual(self.line()[0]["owner"], owner)
+
+    def test_retries_that_all_lose_exit_75(self):
+        tree = self.clone("a")
+        with mock.patch.object(merge_turn.Ref, "write", return_value=False) as write:
+            rc, out, _ = self.take(tree, 1)
+        self.assertEqual((rc, out.startswith("ref busy")), (75, True))
+        self.assertEqual(write.call_count, merge_turn.LOST_RACE_RETRIES + 1)
+
+    def test_a_ref_that_stays_locked_exits_1(self):
+        tree = self.clone("a")
+        lock = self.bare / f"{REF}.lock"
+        lock.parent.mkdir(parents=True)
+        lock.touch()
+        rc, out, err = self.take(tree, 1)
+        self.assertEqual((rc, out), (1, ""), err)
+        self.assertIn("stayed locked", err)
+
+    def slow_hook(self, tree):
+        """A pre-push hook that writes its pid, then sleeps."""
+        pid_file = self.dir / "hook.pid"
+        hook = tree / ".git/hooks/pre-push"
+        hook.write_text(f"#!/bin/sh\necho $$ > '{pid_file}.new'\nmv '{pid_file}.new' '{pid_file}'\nexec sleep 50\n")
+        hook.chmod(0o755)
+        return pid_file
+
+    def assert_gone(self, pid):
+        for _ in range(100):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        self.fail(f"the hook {pid} outlived the script")
+
+    def test_a_git_call_that_hangs_is_stopped_with_its_hook(self):
+        tree = self.clone("a")
+        pid_file = self.slow_hook(tree)
+        with mock.patch.object(merge_turn, "GIT_TIMEOUT", 3):
+            rc, _, err = self.take(tree, 1)
+        self.assertEqual(rc, 1)
+        self.assertIn("timed out", err)
+        self.assert_gone(int(pid_file.read_text()))
+        self.assertEqual(self.ref_sha(), "")
+
+    def test_sigterm_stops_the_hook_too(self):
+        tree = self.clone("a")
+        pid_file = self.slow_hook(tree)
+        running = subprocess.Popen(
+            [sys.executable, "-B", str(SCRIPT), "take", "--repo", str(tree), "--base", "main", "--pr", "1"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(running.kill)
+        for _ in range(400):
+            if pid_file.exists():
+                break
+            time.sleep(0.05)
+        running.send_signal(signal.SIGTERM)
+        self.assertEqual(running.wait(timeout=20), 128 + signal.SIGTERM)
+        self.assert_gone(int(pid_file.read_text()))
         self.assertEqual(self.ref_sha(), "")
 
     def test_a_waiting_poll_that_finds_itself_first_stamps_held(self):
