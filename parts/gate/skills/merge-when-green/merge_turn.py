@@ -72,7 +72,7 @@ class RefBusy(Exception):
     """Every retry lost the race for the ref."""
 
 
-# --- the line: calculations --------------------------------------------------
+# the line: calculations
 
 def expiry(entry):
     """The last moment the entry is still live."""
@@ -87,11 +87,11 @@ def is_live(entry, now):
 
 
 def live_entries(entries, now):
-    return tuple(e for e in entries if is_live(e, now))
+    return tuple(entry for entry in entries if is_live(entry, now))
 
 
 def find(entries, pr):
-    return next((e for e in entries if e.pr == pr), None)
+    return next((entry for entry in entries if entry.pr == pr), None)
 
 
 def stamp_if_first(entries, pr, now):
@@ -102,7 +102,7 @@ def stamp_if_first(entries, pr, now):
 
 
 def serialize(entries):
-    return json.dumps([asdict(e) for e in entries], separators=(",", ":"))
+    return json.dumps([asdict(entry) for entry in entries], separators=(",", ":"))
 
 
 def _is_int(value):
@@ -127,12 +127,12 @@ def parse(message):
         if not (row["held"] is None or _is_int(row["held"])):
             raise ValueError("bad held")
         entries.append(Entry(**row))
-    if len({e.pr for e in entries}) != len(entries):
+    if len({entry.pr for entry in entries}) != len(entries):
         raise ValueError("a PR twice")
     return tuple(entries)
 
 
-# --- git: actions ------------------------------------------------------------
+# git: actions
 
 class Ref:
     """`refs/merge-turn/<base>` on the worktree's own remote."""
@@ -244,7 +244,7 @@ def _kill_group(process):
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
-        pass
+        return  # it already ended
 
 
 def update(ref, change, clock, sleep):
@@ -265,7 +265,7 @@ def update(ref, change, clock, sleep):
     raise RefBusy()
 
 
-# --- commands ----------------------------------------------------------------
+# commands
 
 @dataclass(frozen=True)
 class Held:
@@ -297,7 +297,7 @@ class Taken:
 
 def position_state(entries, pr):
     """Held or Waiting for `pr` among live entries that include it."""
-    ahead = [e.pr for e in entries].index(pr)
+    ahead = [entry.pr for entry in entries].index(pr)
     return Held() if ahead == 0 else Waiting(entries[0].pr, ahead)
 
 
@@ -309,12 +309,12 @@ def join(pr, owner):
         if mine is not None and is_live(mine, now):
             if mine.owner != owner:
                 return None, Taken(Foreign(mine.owner, expiry(mine)))
-            line = tuple(replace(e, beat=now) if e.pr == pr else e for e in live)
+            line = tuple(replace(entry, beat=now) if entry.pr == pr else entry for entry in live)
         else:
             line = live + (Entry(pr, owner, now, now, None),)
         line = stamp_if_first(line, pr, now)
         expired = mine is not None and mine.owner == owner and not is_live(mine, now)
-        position = [e.pr for e in line].index(pr) + 1
+        position = [entry.pr for entry in line].index(pr) + 1
         return line, Taken(position_state(line, pr), position if expired else None)
     return change
 
@@ -340,7 +340,7 @@ def give_up(pr, owner):
             return None, None
         if mine.owner != owner and is_live(mine, now):
             return None, Foreign(mine.owner, expiry(mine))
-        return tuple(e for e in live_entries(entries, now) if e.pr != pr), None
+        return tuple(entry for entry in live_entries(entries, now) if entry.pr != pr), None
     return change
 
 
@@ -388,10 +388,10 @@ def leave(ref, pr, owner, clock, sleep):
 
 def status_rows(entries, now):
     rows = []
-    for position, e in enumerate(live_entries(entries, now), 1):
-        age = max(0, now - e.beat) // 60
+    for position, entry in enumerate(live_entries(entries, now), 1):
+        age = max(0, now - entry.beat) // 60
         state = "holding" if position == 1 else "waiting"
-        rows.append(f"{position:>2}  #{e.pr:<7} {e.owner}  beat {age:>2}m ago  {state}")
+        rows.append(f"{position:>2}  #{entry.pr:<7} {entry.owner}  beat {age:>2}m ago  {state}")
     return rows or ["no one in line"]
 
 

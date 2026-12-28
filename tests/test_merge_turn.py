@@ -100,7 +100,7 @@ class Remote(unittest.TestCase):
         git(self.seed, "push", "-q", "-f", "origin", f"{commit}:{REF}")
 
     def prs(self):
-        return [e["pr"] for e in self.line()]
+        return [entry["pr"] for entry in self.line()]
 
 
 class Line(Remote):
@@ -109,75 +109,75 @@ class Line(Remote):
         running = [subprocess.Popen(
             [sys.executable, "-B", str(SCRIPT), "take", "--repo", str(tree), "--base", "main", "--pr", str(pr)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for pr, tree in enumerate(trees, 1)]
-        outputs = [p.communicate(timeout=60) for p in running]
-        self.assertEqual(sorted(p.returncode for p in running), [0, 75], outputs)
+        outputs = [process.communicate(timeout=60) for process in running]
+        self.assertEqual(sorted(process.returncode for process in running), [0, 75], outputs)
         self.assertEqual(sorted(self.prs()), [1, 2])
 
     def test_first_come_first_served_and_leave_passes_the_turn(self):
-        a, b, c = self.clone("a"), self.clone("b"), self.clone("c")
-        self.assertEqual(self.take(a, 1)[0], 0)
-        rc, out, _ = self.take(b, 2)
+        first_tree, second_tree, third_tree = self.clone("a"), self.clone("b"), self.clone("c")
+        self.assertEqual(self.take(first_tree, 1)[0], 0)
+        rc, out, _ = self.take(second_tree, 2)
         self.assertEqual((rc, out), (75, "waiting: #1 holds the turn on main, 1 ahead of #2\n"))
-        self.assertIn("2 ahead of #3", self.take(c, 3)[1])
-        self.assertEqual(self.take(a, 1)[0], 0)
+        self.assertIn("2 ahead of #3", self.take(third_tree, 3)[1])
+        self.assertEqual(self.take(first_tree, 1)[0], 0)
         self.assertEqual(self.prs(), [1, 2, 3])
-        self.assertEqual(self.leave(a, 1)[0], 0)
-        self.assertEqual(self.leave(a, 1)[0], 0)  # absent is success
-        self.assertEqual(self.take(c, 3)[0], 75)
-        self.assertEqual(self.take(b, 2)[0], 0)
-        self.assertEqual(self.leave(b, 2)[0], 0)
-        self.assertEqual(self.take(c, 3)[0], 0)
+        self.assertEqual(self.leave(first_tree, 1)[0], 0)
+        self.assertEqual(self.leave(first_tree, 1)[0], 0)  # absent is success
+        self.assertEqual(self.take(third_tree, 3)[0], 75)
+        self.assertEqual(self.take(second_tree, 2)[0], 0)
+        self.assertEqual(self.leave(second_tree, 2)[0], 0)
+        self.assertEqual(self.take(third_tree, 3)[0], 0)
 
     def test_an_entry_without_a_beat_for_30_minutes_is_dropped(self):
-        a, b = self.clone("a"), self.clone("b")
-        self.take(a, 1)
+        first_tree, second_tree = self.clone("a"), self.clone("b")
+        self.take(first_tree, 1)
         self.clock.now += 10 * MINUTE
-        self.take(b, 2)
+        self.take(second_tree, 2)
         self.clock.now += 20 * MINUTE  # exactly 30 minutes: still live
-        self.assertEqual(self.take(b, 2)[0], 75)
+        self.assertEqual(self.take(second_tree, 2)[0], 75)
         self.clock.now += 1
-        self.assertEqual(self.take(b, 2)[0], 0)
+        self.assertEqual(self.take(second_tree, 2)[0], 0)
         self.assertEqual(self.prs(), [2])
-        rc, out, _ = self.take(a, 1)
+        rc, out, _ = self.take(first_tree, 1)
         self.assertEqual(rc, 75)
         self.assertTrue(out.startswith("waiting:"), out)
 
     def test_an_entry_held_for_2_hours_is_dropped_and_told_so(self):
-        a, b = self.clone("a"), self.clone("b")
-        self.take(a, 1)
-        self.take(b, 2)
+        first_tree, second_tree = self.clone("a"), self.clone("b")
+        self.take(first_tree, 1)
+        self.take(second_tree, 2)
         line = self.line()
         # Both just renewed, and #1 has held the turn for exactly 2 hours.
         self.clock.now += 2 * 60 * MINUTE
         for entry in line:
             entry["beat"] = int(self.clock.now)
         self.write_line(json.dumps(line))
-        self.assertEqual(self.take(b, 2)[0], 75)
+        self.assertEqual(self.take(second_tree, 2)[0], 75)
         self.clock.now += 1
-        rc, out, _ = self.take(a, 1)
+        rc, out, _ = self.take(first_tree, 1)
         self.assertEqual(rc, 75)
         self.assertTrue(out.startswith("place expired; rejoined at position 2; "), out)
         self.assertEqual(self.prs(), [2, 1])
 
     def test_a_long_land_keeps_the_turn_through_renewals(self):
-        a, b = self.clone("a"), self.clone("b")
-        self.take(a, 1)
-        self.take(b, 2)
+        first_tree, second_tree = self.clone("a"), self.clone("b")
+        self.take(first_tree, 1)
+        self.take(second_tree, 2)
         held = self.line()[0]["held"]
         start, beats = self.clock.now, [self.clock.now]
         while self.clock.now < start + 45 * MINUTE:
             self.clock.now += 9 * MINUTE  # one bounded receipt wait
-            self.assertEqual(self.take(a, 1)[0], 0)
+            self.assertEqual(self.take(first_tree, 1)[0], 0)
             beats.append(self.clock.now)
-            self.assertEqual(self.take(b, 2)[0], 75)
+            self.assertEqual(self.take(second_tree, 2)[0], 75)
         self.assertLess(max(later - earlier for earlier, later in zip(beats, beats[1:])), 20 * MINUTE)
         self.assertEqual(self.prs(), [1, 2])
         self.assertEqual(self.line()[0]["held"], held)
 
     def test_a_lost_lease_retries_and_keeps_both_entries(self):
-        a, b = self.clone("a"), self.clone("b")
-        hook = a / ".git/hooks/pre-push"
-        other = [sys.executable, "-B", str(SCRIPT), "take", "--repo", str(b), "--base", "main", "--pr", "2"]
+        first_tree, second_tree = self.clone("a"), self.clone("b")
+        hook = first_tree / ".git/hooks/pre-push"
+        other = [sys.executable, "-B", str(SCRIPT), "take", "--repo", str(second_tree), "--base", "main", "--pr", "2"]
         marker = self.dir / "raced"
         hook.write_text("#!/bin/sh\n"
                         f"[ -e '{marker}' ] && exit 0\n"
@@ -186,58 +186,58 @@ class Line(Remote):
         hook.chmod(0o755)
         # The hook's take uses the real clock, so this one must agree with it.
         self.clock.now = merge_turn.time.time()
-        rc, out, err = self.take(a, 1)
+        rc, out, err = self.take(first_tree, 1)
         self.assertTrue(marker.exists())
         self.assertEqual(rc, 75, out + err)
         self.assertEqual(self.prs(), [2, 1])
 
     def test_the_pushed_commit_has_no_parent_and_no_file(self):
         # greengate lets the ref through its push gates only in this shape.
-        a = self.clone("a")
+        first_tree = self.clone("a")
         for _ in range(2):  # the first write, and one over an existing ref
-            self.assertEqual(self.take(a, 1)[0], 0)
+            self.assertEqual(self.take(first_tree, 1)[0], 0)
             self.assertEqual(git(self.bare, "rev-list", "--parents", REF), self.ref_sha())
             self.assertEqual(git(self.bare, "ls-tree", REF), "")
             self.clock.now += 1
 
     def test_missing_remote_exits_1_and_writes_nothing(self):
-        a = self.clone("a")
-        git(a, "remote", "set-url", "origin", str(self.dir / "missing"))
-        rc, out, err = self.take(a, 1)
+        first_tree = self.clone("a")
+        git(first_tree, "remote", "set-url", "origin", str(self.dir / "missing"))
+        rc, out, err = self.take(first_tree, 1)
         self.assertEqual((rc, out), (1, ""))
         self.assertIn("next: git -C", err)
         self.assertEqual(self.ref_sha(), "")
 
     def test_unparsable_ref_exits_1_and_writes_nothing(self):
-        a = self.clone("a")
+        first_tree = self.clone("a")
         for message in ("not json", '{"pr":1}', '[{"pr":true,"owner":"0","since":1,"beat":1,"held":null}]'):
             with self.subTest(message=message):
                 self.write_line(message)
                 before = self.ref_sha()
                 for command, pr in (("take", 1), ("leave", 1), ("status", None)):
-                    rc, _, err = self.run_turn(command, a, pr)
+                    rc, _, err = self.run_turn(command, first_tree, pr)
                     self.assertEqual(rc, 1)
                     self.assertIn(f"push origin --delete {REF}", err)
                 self.assertEqual(self.ref_sha(), before)
 
     def test_another_worktree_on_the_same_pr_gets_10(self):
-        a, b = self.clone("a"), self.clone("b")
-        self.take(a, 1)
+        first_tree, second_tree = self.clone("a"), self.clone("b")
+        self.take(first_tree, 1)
         before = self.ref_sha()
-        rc, out, _ = self.take(b, 1)
+        rc, out, _ = self.take(second_tree, 1)
         self.assertEqual(rc, 10)
         self.assertRegex(out, r"owner [0-9a-f]{8}, expires \d\d:\d\d UTC")
-        self.assertEqual(self.leave(b, 1)[0], 10)
+        self.assertEqual(self.leave(second_tree, 1)[0], 10)
         self.assertEqual(self.ref_sha(), before)
 
     def test_status_prints_the_line_and_writes_nothing(self):
-        a, b = self.clone("a"), self.clone("b")
-        self.assertEqual(self.run_turn("status", a)[1], "no one in line\n")
-        self.take(a, 1)
-        self.take(b, 2)
+        first_tree, second_tree = self.clone("a"), self.clone("b")
+        self.assertEqual(self.run_turn("status", first_tree)[1], "no one in line\n")
+        self.take(first_tree, 1)
+        self.take(second_tree, 2)
         self.clock.now += 3 * MINUTE
         before = self.ref_sha()
-        rc, out, _ = self.run_turn("status", a)
+        rc, out, _ = self.run_turn("status", first_tree)
         rows = out.splitlines()
         self.assertEqual(rc, 0)
         self.assertRegex(rows[0], r"1  #1 .* beat  3m ago  holding$")
@@ -246,43 +246,43 @@ class Line(Remote):
         self.assertEqual(self.ref_sha(), before)
 
     def test_a_pre_receive_refusal_exits_1(self):
-        a = self.clone("a")
+        first_tree = self.clone("a")
         hook = self.bare / "hooks/pre-receive"
         hook.write_text("#!/bin/sh\necho no turns here >&2\nexit 1\n")
         hook.chmod(0o755)
-        rc, out, err = self.take(a, 1)
+        rc, out, err = self.take(first_tree, 1)
         self.assertEqual((rc, out), (1, ""))
         self.assertIn("no turns here", err)
         self.assertEqual(self.ref_sha(), "")
 
     def test_a_waiting_poll_that_finds_itself_first_stamps_held(self):
-        a, b = self.clone("a"), self.clone("b")
-        self.take(a, 1)
+        first_tree, second_tree = self.clone("a"), self.clone("b")
+        self.take(first_tree, 1)
 
         def pass_the_turn():
             self.clock.on_sleep = None
-            self.assertEqual(self.leave(a, 1)[0], 0)
+            self.assertEqual(self.leave(first_tree, 1)[0], 0)
 
         self.clock.on_sleep = pass_the_turn
-        rc, out, _ = self.take(b, 2, "--wait", "540")
+        rc, out, _ = self.take(second_tree, 2, "--wait", "540")
         self.assertEqual((rc, out.splitlines()[-1]), (0, "held: #2 has the turn on main"))
         self.assertEqual(self.line()[0]["held"], int(self.clock.now))
 
     def test_waiting_ends_inside_the_budget_and_only_reads(self):
-        a, b = self.clone("a"), self.clone("b")
-        self.take(a, 1)
+        first_tree, second_tree = self.clone("a"), self.clone("b")
+        self.take(first_tree, 1)
         start = self.clock.now
         shas = []
         self.clock.on_sleep = lambda: shas.append(self.ref_sha())
-        self.assertEqual(self.take(b, 2, "--wait", "60")[0], 75)
+        self.assertEqual(self.take(second_tree, 2, "--wait", "60")[0], 75)
         self.assertEqual(self.clock.now - start, 60)
         self.assertEqual(set(shas), {self.ref_sha()})
 
     def test_usage_exits_2(self):
-        a = self.clone("a")
-        self.assertEqual(self.take(a, 1, "--wait", "541")[0], 2)
-        self.assertEqual(self.take(a, 0)[0], 2)
-        self.assertEqual(self.run_turn("status", a, None, "--base", "a..b")[0], 2)
+        first_tree = self.clone("a")
+        self.assertEqual(self.take(first_tree, 1, "--wait", "541")[0], 2)
+        self.assertEqual(self.take(first_tree, 0)[0], 2)
+        self.assertEqual(self.run_turn("status", first_tree, None, "--base", "a..b")[0], 2)
 
 
 class StarvedPr(Remote):
