@@ -228,4 +228,12 @@ In step 1d of `merge-when-green`:
   green to merge. Expected about 0.66, 32 and 137. Above 1.2 runs, or a median above 60 minutes, step 1d's turn is
   reverted in a skills release, unless mergers outside the line are the cause (then they get a ticket).
 
+## Implementation review
+
+- skills, implementation-review: approve-with-changes on the confirming Delta; every earlier finding fixed.
+- skills, backend and lang:python: approve-with-changes; unix: approve. Round-1 and Delta findings fixed.
+- deliberate, decided-by: agent (ADR-0080): two test gaps stay, filed as a follow-up. With the second-signal and
+  `nohup` guards removed the suite still passes; a probe showed both work (exit 143 with the hook gone; exit 0 with the ref written) and both break without them.
+- greengate: implementation-review, backend, lang:rust, unix approve.
+
 <!-- panel: repos=skills,greengate,grh,homelab adds=contract reviewers=architect,backend,lang:python,lang:rust,po,tui,unix body-sha=a8d05ba70ebb -->
