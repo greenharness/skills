@@ -61,9 +61,9 @@ class Remote(unittest.TestCase):
         patch = mock.patch.dict(os.environ, env, clear=True)
         patch.start()
         self.addCleanup(patch.stop)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = Path(tmp.name)
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.dir = Path(scratch.name)
         self.bare = self.dir / "remote.git"
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.bare)], check=True, timeout=30)
         self.seed = self.clone("seed")
@@ -280,11 +280,20 @@ class Line(Remote):
         self.assertEqual((rc, out), (1, ""), err)
         self.assertIn("stayed locked", err)
 
-    def slow_hook(self, tree):
+    def test_a_write_of_the_worktree_id_that_fails_leaves_nothing_behind(self):
+        tree = self.clone("a")
+        with mock.patch.object(merge_turn.os, "link", side_effect=OSError("disk full")):
+            rc, _, err = self.take(tree, 1)
+        self.assertEqual(rc, 1)
+        self.assertIn("disk full", err)
+        self.assertEqual(list((tree / ".git").glob("merge-turn-owner*")), [])
+        self.assertEqual(self.take(tree, 1)[0], 0)
+
+    def slow_hook(self, tree, first=""):
         """A pre-push hook that writes its pid, then sleeps."""
         pid_file = self.dir / "hook.pid"
         hook = tree / ".git/hooks/pre-push"
-        hook.write_text(f"#!/bin/sh\necho $$ > '{pid_file}.new'\nmv '{pid_file}.new' '{pid_file}'\nexec sleep 50\n")
+        hook.write_text(f"#!/bin/sh\n{first}\necho $$ > '{pid_file}.new'\nmv '{pid_file}.new' '{pid_file}'\nexec sleep 50\n")
         hook.chmod(0o755)
         return pid_file
 
@@ -307,9 +316,10 @@ class Line(Remote):
         self.assert_gone(int(pid_file.read_text()))
         self.assertEqual(self.ref_sha(), "")
 
-    def test_sigterm_stops_the_hook_too(self):
+    def interrupt(self, signals, first=""):
+        """Send signals to a `take` whose hook runs; the script and hook both end."""
         tree = self.clone("a")
-        pid_file = self.slow_hook(tree)
+        pid_file = self.slow_hook(tree, first)
         running = subprocess.Popen(
             [sys.executable, "-B", str(SCRIPT), "take", "--repo", str(tree), "--base", "main", "--pr", "1"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -318,10 +328,18 @@ class Line(Remote):
             if pid_file.exists():
                 break
             time.sleep(0.05)
-        running.send_signal(signal.SIGTERM)
-        self.assertEqual(running.wait(timeout=20), 128 + signal.SIGTERM)
+        for number in signals:
+            running.send_signal(number)
+            time.sleep(0.3)  # let the handler run: equal pending signals merge
+        self.assertEqual(running.wait(timeout=20), 128 + signals[0])
         self.assert_gone(int(pid_file.read_text()))
         self.assertEqual(self.ref_sha(), "")
+
+    def test_sigterm_stops_the_hook_too(self):
+        self.interrupt([signal.SIGTERM])
+
+    def test_a_second_signal_does_not_spare_a_hook_that_ignores_the_first(self):
+        self.interrupt([signal.SIGTERM, signal.SIGINT], first="trap '' TERM")
 
     def test_a_waiting_poll_that_finds_itself_first_stamps_held(self):
         first_tree, second_tree = self.clone("a"), self.clone("b")

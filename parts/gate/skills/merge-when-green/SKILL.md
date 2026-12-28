@@ -90,7 +90,7 @@ Standing rule: **never use `gh pr merge --auto`** on a repository without branch
    - Renew the place with `take` (no `--wait`) between receipt waits and between CI waits, keeping heartbeat gaps below 20 minutes throughout gates, CI and the review re-check. A receipt wait that times out leaves the land running: renew and resume the same receipt, never start another land.
    - Require a successful land receipt and green checks, then `take` and read 1d again. A 75 from `take` while you held the turn means ownership is not confirmed: do not merge, wait for the turn again.
    - `leave` on every other end: a red gate or check, a conflict, a review finding, a stop. Take a new place once the problem is fixed.
-   - `leave` itself exits non-zero: run it again, at most 3 times, then say in one line that the place expires within 30 minutes. A merge already made stands.
+   - `leave` itself exits non-zero: run it again, at most 3 times, then say in one line that the place expires within 30 minutes; on exit 10 the place is another worktree's: report it, do not retry. A merge already made stands.
 
    Keep two counts of these rounds for the whole run of this skill; going back to step 1 never resets them. A check below is one that decides green in the PR's mode (1a):
    - A round that ends all green, with the review still holding, and reads `rc=0` goes on to the merge, whatever the counts say.

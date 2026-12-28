@@ -42,6 +42,7 @@ class BaseCurrent(unittest.TestCase):
                   "keeping heartbeat gaps below 20 minutes throughout gates, CI and the review re-check",
                   "outside the line: as in **In turn** below, but with no `take`",
                   "`leave` itself exits non-zero: run it again, at most 3 times",
+                  "on exit 10 the place is another worktree's: report it, do not retry",
                   "renew and resume the same receipt, never start another land",
                   "Require a successful land receipt and green checks, then `take` and read 1d again",
                   "A 75 from `take` while you held the turn means ownership is not confirmed: do not merge",

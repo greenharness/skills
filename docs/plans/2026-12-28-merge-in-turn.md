@@ -91,8 +91,8 @@ a resumed session keeps its place, and a public remote learns neither host nor p
 Reading is `git ls-remote`, then a fetch with `--no-write-fetch-head`. Every write
 is one `git push --porcelain --force-with-lease=<ref>:<sha read>` (empty for a new
 ref), so two writers never both win. A stale lease, or a ref that moved or could not be
-locked, is a lost race: read again and retry, 8 times with jitter, then exit 75 with `ref busy`. Any
-other rejection exits 1. The pre-push hook runs and is not bypassed. git never prompts
+locked, is a lost race: read again and retry, 8 times with jitter, then exit 75 with `ref busy`, or
+exit 1 with git's reason when the ref is still locked. Any other rejection exits 1. The pre-push hook runs and is not bypassed. git never prompts
 (stdin `/dev/null`, `GIT_TERMINAL_PROMPT=0`, ssh `BatchMode=yes`), runs under `LC_ALL=C`,
 and each call has a 60 s timeout, which exits 1. A signal stops git and its hook, then exits 128+n.
 
@@ -134,7 +134,7 @@ In step 1d of `merge-when-green`:
   never start another land. Require a successful land receipt and green checks,
   then `take` and 1d again. A 75 from `take` while holding means ownership is not
   confirmed: do not merge, wait for the turn again.
-- `leave` that exits non-zero is run again, at most 3 times, then the 30-minute expiry is said;
+- `leave` that exits non-zero is run again, at most 3 times, then the 30-minute expiry is said (exit 10 is reported, not retried);
   a merge already made stands.
 - `leave` on every other end: a red gate or check, a conflict, a review finding, a stop.
   Take a new place once the problem is fixed.

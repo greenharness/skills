@@ -10,6 +10,7 @@ to another worktree, 1 the ref cannot be read or written, 2 usage, 128+n when
 signal n ended it.
 """
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -37,6 +38,7 @@ MAX_WAIT = 540
 LOST_RACE_RETRIES = 8
 GIT_TIMEOUT = 60
 KILL_GRACE = 2
+ENDING_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 REMOTE = "origin"
 OWNER_PATTERN = r"[0-9a-f]{8}"
 
@@ -203,11 +205,8 @@ class Ref:
         """
         path = os.path.join(self._git("rev-parse", "--absolute-git-dir"), "merge-turn-owner")
         try:
-            try:
-                with open(path, "x", encoding="ascii") as created:
-                    created.write(secrets.token_hex(4))
-            except FileExistsError:
-                pass  # an earlier call wrote it
+            if not os.path.exists(path):
+                _publish(path, secrets.token_hex(4))
             with open(path, encoding="ascii") as kept:
                 owner = kept.read()
         except (OSError, UnicodeError) as error:
@@ -272,6 +271,19 @@ class Ref:
                         "the same command again once the reason above is gone")
 
 
+def _publish(path, text):
+    """Create `path` whole or not at all; one that another call made stays."""
+    draft = f"{path}.{os.getpid()}"
+    try:
+        with open(draft, "w", encoding="ascii") as created:
+            created.write(text)
+        with contextlib.suppress(FileExistsError):
+            os.link(draft, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(draft)
+
+
 def _kill_group(process):
     """Stop git and the hooks or ssh it started: they share its own session.
 
@@ -291,7 +303,7 @@ def _kill_group(process):
 def update(ref, change, clock, sleep):
     """Read, apply `change(entries, now)`, write; retry a lost race.
 
-    `change` returns (new entries or None for no write, result).
+    `change` returns (new entries or None for no write, outcome).
     """
     for attempt in range(LOST_RACE_RETRIES + 1):
         if attempt:
@@ -300,9 +312,9 @@ def update(ref, change, clock, sleep):
         if line is None:
             continue
         sha, entries = line
-        wanted, result = change(entries, math.floor(clock()))
+        wanted, outcome = change(entries, math.floor(clock()))
         if wanted is None or ref.write(sha, wanted):
-            return result
+            return outcome
     if ref.locked:
         raise TurnError(f"{ref.name} stayed locked: {ref.locked}", ref.command("ls-remote", REMOTE, ref.name))
     raise RefBusy()
@@ -503,10 +515,13 @@ def main(argv=None, clock=time.time, sleep=time.sleep, monotonic=time.monotonic)
 
 
 def _raise_signalled(number, _frame):
+    for ending in ENDING_SIGNALS:
+        signal.signal(ending, signal.SIG_IGN)  # a second one must not cut the cleanup short
     raise Signalled(number)
 
 
 if __name__ == "__main__":
-    for ending in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(ending, _raise_signalled)
+    for ending in ENDING_SIGNALS:
+        if signal.getsignal(ending) != signal.SIG_IGN:  # nohup ignores SIGHUP
+            signal.signal(ending, _raise_signalled)
     sys.exit(main())
