@@ -191,6 +191,15 @@ class Line(Remote):
         self.assertEqual(rc, 75, out + err)
         self.assertEqual(self.prs(), [2, 1])
 
+    def test_the_pushed_commit_has_no_parent_and_no_file(self):
+        # greengate lets the ref through its push gates only in this shape.
+        a = self.clone("a")
+        for _ in range(2):  # the first write, and one over an existing ref
+            self.assertEqual(self.take(a, 1)[0], 0)
+            self.assertEqual(git(self.bare, "rev-list", "--parents", REF), self.ref_sha())
+            self.assertEqual(git(self.bare, "ls-tree", REF), "")
+            self.clock.now += 1
+
     def test_missing_remote_exits_1_and_writes_nothing(self):
         a = self.clone("a")
         git(a, "remote", "set-url", "origin", str(self.dir / "missing"))
