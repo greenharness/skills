@@ -6,4 +6,5 @@
 - tui: round 1 approve-with-changes (tool timeout, exit 10, expired place, repair command, status rows); round 2 approve-with-changes (repository in the repair command, `ref busy`, the 30 minutes in the WAIT line).
 - unix: round 1 approve-with-changes (remaining exits, exhausted retries, no prompts, timeouts, streams); round 2 approve.
 - codex: approve-with-changes. High, both applied: detached land with renewals so the place outlives a long gate; the race between the last ancestry check and the merge stays until the server refuses an outdated head.
-- Every finding was accepted.
+- Every finding of these rounds was accepted.
+- Delta for Phase 1b (greengate): backend approve-with-changes, then approve on the final body (the grh pin finding rejected in part: that pin is two majors behind and only serves new machines); lang:rust approve-with-changes (`brew upgrade`); architect approve-with-changes (pin the pushed commit's shape; renaming the predicate rejected); po approve-with-changes (a dated recount with revert thresholds).

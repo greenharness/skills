@@ -1,7 +1,7 @@
 ---
 status: active
 branch: prog/follow-ups/nice-pearl-a-small-pr-starves-while-main-keeps-moving
-repos: [skills, grh, homelab]
+repos: [skills, greengate, grh, homelab]
 adrs: []
 ticket: homelab:follow-ups/nice-pearl-a-small-pr-starves-while-main-keeps-moving
 plan-id: p-01MAXT5P4XRJ041QQ92M2N2NGA
@@ -10,8 +10,8 @@ plan-id: p-01MAXT5P4XRJ041QQ92M2N2NGA
 
 ## Review panel
 
-👉 **Decide:** none — approve if waiting in line is worth fewer CI runs.
-📍 skills, grh, homelab · 3 phases · 1 release · 1935 words · next: Phase 1. Panel: backend.
+👉 **Decide:** none — approve if fewer CI runs are worth a longer typical wait (median 12 → 32 min, 90th percentile 872 → 137).
+📍 skills, greengate, grh, homelab · 4 phases · 3 releases · next: Phase 1b (the line's push owes no gate). Panel: 7 seats, codex.
 **Changed by review:** long gates renew the place; every exit of `take` has a next step; the race left at merge time is stated.
 **Verdicts:** 1 approve; 0 carried; words 1373 → 1935 (×1.41).
 📄 Full reviews: [reviews](2026-12-28-merge-in-turn.reviews.md)
@@ -59,7 +59,7 @@ most the 1226 minutes, 38% of the waste, and none of the rounds.
 
 | Option | Runs saved | Tested-on-current-base guarantee | What changes | A session dies halfway |
 |---|---|---|---|---|
-| **Merge in turn (chosen)** | replaying the week's 226 merges: 150 rebase runs instead of 371; 108 once docs CI takes 8 min | unchanged | the skill and one script | its place expires after 30 min; the next in line goes |
+| **Merge in turn (chosen)** | replaying the week's 226 merges: 150 rebase runs instead of 371; 108 once docs CI takes 8 min | unchanged | the skill, one script and a greengate exemption | its place expires after 30 min; the next in line goes |
 | Accept a base that moved without path overlap (skills `t35`, as `greengate land` does) | up to 307 | broken: in 301 of the 307 `main` moved `docs/`, which the docs-links check reads on every PR | skill, `greengate ship` (f394) and the server rule (f396) reversed | nothing held |
 | Accept a base that moved only in paths no check reads | 3 of 336 | kept | a map of what each check reads, per repository | nothing held |
 | Batch the docs closure PRs | not measured; fewer merges, but a code PR still races | kept | relais's fold | a half-built batch |
@@ -145,14 +145,21 @@ In step 1d of `merge-when-green`:
 
 ## Phases
 
-- [ ] Phase 1 (skills): the script, its tests and step 1d:
+- [x] Phase 1 (skills): the script, its tests and step 1d:
   `parts/gate/skills/merge-when-green/merge_turn.py`,
   `parts/gate/skills/merge-when-green/SKILL.md`, `tests/test_merge_turn.py`,
   `tests/test_merge_when_green_base_current.py`, `scripts/check.sh` (compile the script).
-- [ ] Phase 2 (skills release, then grh): tag skills v0.41.0; in grh's
+- [ ] Phase 1b (greengate): a push of the line owes no push gate, as a ticket-id
+  reservation does: `is_reservation` accepts a parentless empty-tree commit under
+  `refs/merge-turn/` too, and nothing else. `crates/greengate-runtime/src/pushrefs.rs`,
+  `crates/greengate/tests/it/push_gates.rs`, `changes/merge-turn-refs-owe-no-gate.md`;
+  release greengate and `brew upgrade greengate` on this Mac (the hooks run `/usr/local/bin/greengate`).
+- [ ] Phase 2 (skills release, then grh): a test asserts that the commit `take` pushes has no
+  parent and git's empty tree (greengate's exemption depends on both); tag skills v0.41.0; in grh's
   `catalog.toml` move both pins (`skills_version` with its sha256, and `retro-weekly`'s version
   and four sha256s), bump grh in `Cargo.toml` and `Cargo.lock`, write its `CHANGELOG.md`; release
-  grh, upgrade this Mac's grh to it (the catalog is compiled in), then `grh install greengate workflow`.
+  grh, upgrade this Mac's grh to it (the catalog is compiled in), then `grh install greengate workflow`;
+  `greengate --version` must still show Phase 1b's release.
 - [ ] Phase 3 (homelab): the ticket's Resolution, merged through the new step 1d:
   `docs/programmes/follow-ups/nice-pearl-a-small-pr-starves-while-main-keeps-moving.md`.
 
@@ -164,13 +171,24 @@ In step 1d of `merge-when-green`:
   server rule. Claim an atomic tested-on-current-base guarantee only after that.
 - Making other mergers take turns: the relais stranded pass (it merges with
   `greengate ship`), sre-agent, a person. Each costs the holder one more round.
+- grh's greengate pin (v4.11.0, for new machines): moving it two majors is its own change;
+  a machine on it falls back to today's rounds.
 - Shorter CI (homelab `woven-spring`, `fluffy-cobble`), and closing skills `t35`, which this answers with no.
 
 ## Code review
 
 - skills: backend, lang:python, unix
+- greengate: backend, lang:rust, unix (tui left out: no output change)
 - grh: none — a version pin and release notes
 - homelab: none — markdown only
+
+## Decision log
+
+- 2026-12-28: Phase 1b added. Timed on the real remotes, `take` took 7 to 9 s on skills,
+  but homelab's pre-push refused it: `push refused: 3 push gates have not run`. greengate
+  exempts only `refs/programmes/ids/`. Skipping the hook, or storing the line in the
+  ticket-id namespace, would go around the gate; naming the second namespace keeps its rule.
+  On a machine with an older greengate, `take` exits 1 and the skill goes on as today.
 
 ## Verification
 
@@ -188,12 +206,19 @@ In step 1d of `merge-when-green`:
   - **the starved PR**: a small PR whose base moves during its CI, with four other PRs
     that are green at the same time. Without turns it needs a round per merge; with
     turns every PR merges after at most one rebase, and each merged head contains the base's tip.
-- Phase 1, by hand: `take`, `status` and `leave` on the skills remote itself
-  and on homelab's Forgejo, timed, through the real pre-push hook. Over 10 s per write, the
-  release waits. `relais programme new-ticket` already pushes such refs to both remotes.
+- Phase 1, by hand: `take`, `status` and `leave` on the skills remote itself,
+  timed, through the real pre-push hook (homelab's is checked in Phase 1b). Over 10 s per write, the
+  release waits.
+- Phase 1b: in `push_gates.rs`, the line's commit to `refs/merge-turn/main` is neither refused nor gated;
+  a commit with a parent, or with files, under that prefix, and the same commit on a branch, still are.
+  Then `take`, `status` and `leave` on homelab's Forgejo with the installed greengate, timed.
 - Phase 2: `cargo test --locked --test catalog_tarball -- --ignored` passes on the grh pin commit; the installed `SKILL.md` and `merge_turn.py` equal the release's files.
 - Phase 3: the homelab PR lands with `take` and `leave` on the live ref: `status` shows its entry
   while it holds and not after; at most one rebase after `take` exits 0, unless a merger outside the line
   moved the base (named if so). Rounds are recorded.
+- After the release: a dated follow-up ticket, due 2027-01-05, repeats the Judgement count on 7 days of homelab.
+  Before: 1.64 green-but-unchanged runs per merged PR, median 12 and 90th percentile 872 minutes from first
+  green to merge. Expected about 0.66, 32 and 137. Above 1.2 runs, or a median above 60 minutes, step 1d's turn is
+  reverted in a skills release, unless mergers outside the line are the cause (then they get a ticket).
 
-<!-- panel: repos=skills,grh,homelab adds= reviewers=backend,lang:python,lang:rust,tui,unix body-sha=66659f498c3b -->
+<!-- panel: repos=skills,greengate,grh,homelab adds=contract reviewers=architect,backend,lang:python,lang:rust,po,tui,unix body-sha=a8d05ba70ebb -->
