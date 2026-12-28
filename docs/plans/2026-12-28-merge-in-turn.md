@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/nice-pearl-a-small-pr-starves-while-main-keeps-moving
 repos: [skills, greengate, grh, homelab]
 adrs: []
@@ -11,7 +11,7 @@ plan-id: p-01MAXT5P4XRJ041QQ92M2N2NGA
 ## Review panel
 
 👉 **Decide:** none — approve if fewer CI runs are worth a longer typical wait (median 12 → 32 min, 90th percentile 872 → 137).
-📍 skills, greengate, grh, homelab · 4 phases · 3 releases · next: Phase 1b (the line's push owes no gate). Panel: 7 seats, codex.
+📍 skills, greengate, grh, homelab · 4 phases · 3 releases · done. Panel: 7 seats, codex.
 **Changed by review:** long gates renew the place; every exit of `take` has a next step; the race left at merge time is stated.
 **Verdicts:** 1 approve; 0 carried; words 1373 → 1935 (×1.41).
 📄 Full reviews: [reviews](2026-12-28-merge-in-turn.reviews.md)
@@ -152,17 +152,17 @@ In step 1d of `merge-when-green`:
   `parts/gate/skills/merge-when-green/SKILL.md`, `tests/test_merge_turn.py`,
   `tests/test_merge_when_green_base_current.py`, `scripts/check.sh` (compile the script). A test
   asserts that the commit `take` pushes has no parent and git's empty tree (greengate's exemption depends on both).
-- [ ] Phase 1b (greengate): a push of the line owes no push gate, as a ticket-id
+- [x] Phase 1b (greengate): a push of the line owes no push gate, as a ticket-id
   reservation does: `is_reservation` accepts a parentless empty-tree commit under
   `refs/merge-turn/` too, and nothing else. `crates/greengate-runtime/src/pushrefs.rs`,
   `crates/greengate/tests/it/push_gates.rs`, `changes/merge-turn-refs-owe-no-gate.md`;
   release greengate and `brew upgrade greengate` on this Mac (the hooks run `/usr/local/bin/greengate`).
-- [ ] Phase 2 (skills release, then grh): tag skills v0.41.0; in grh's
+- [x] Phase 2 (skills release, then grh): tag skills v0.41.0; in grh's
   `catalog.toml` move both pins (`skills_version` with its sha256, and `retro-weekly`'s version
   and four sha256s), bump grh in `Cargo.toml` and `Cargo.lock`, write its `CHANGELOG.md`; release
   grh, upgrade this Mac's grh to it (the catalog is compiled in), then `grh install greengate workflow`;
   `greengate --version` must still show Phase 1b's release.
-- [ ] Phase 3 (homelab): the ticket's Resolution, merged through the new step 1d:
+- [x] Phase 3 (homelab): the ticket's Resolution, merged through the new step 1d:
   `docs/programmes/follow-ups/nice-pearl-a-small-pr-starves-while-main-keeps-moving.md`.
 
 ## Non-goals
@@ -218,11 +218,19 @@ In step 1d of `merge-when-green`:
   Observed 2026-12-28 in a clone of homelab with a bare remote, git running the real hook: greengate 6.26.0
   refuses `take` (`push refused: 3 push gates have not run`, exit 1); this branch's 6.27.0 build lets it
   through (exit 0, 1.9 s, the ref is on the remote) and `leave` too.
-  After the release: `take`, `status` and `leave` on homelab's Forgejo with the installed greengate, timed.
+  After the release, 2026-12-28, homelab's Forgejo with the installed greengate 6.27.0, `--base _probe --pr 999999`,
+  all exit 0: `take` 5.8 s and 6.6 s (`held: #999999 has the turn on _probe`), `leave` 7.0 s, `status` 2.4 s and 2.5 s
+  (one row, then `no one in line`).
 - Phase 2: `cargo test --locked --test catalog_tarball -- --ignored` passes on the grh pin commit; the installed `SKILL.md` and `merge_turn.py` equal the release's files.
+  Observed 2026-12-28: the test passes (1 of 1); after `grh install greengate workflow --yes` with grh 0.16.23,
+  `diff -r` between the release's `merge-when-green` and the installed one is empty, and `greengate --version` is 6.27.0.
+  grh PR 107 merged through a real turn: `take` 0, 1d `rc=0`, merge, `leave` 0, no rebase.
 - Phase 3: the homelab PR lands with `take` and `leave` on the live ref: `status` shows its entry
   while it holds and not after; at most one rebase after `take` exits 0, unless a merger outside the line
   moved the base (named if so). Rounds are recorded.
+  Observed 2026-12-28, homelab PR 2644: `main` moved during its first CI run (1d `rc=1`); `take` 0 at 12:03, `status`
+  shows it holding; one rebase, one CI run, 1d `rc=0`, merged at 12:07; `leave` 0 and `status` no longer lists it. Four
+  other PRs were in line by then, one holding and three waiting.
 - After the release: a dated follow-up ticket, due 2027-01-05, repeats the Judgement count on 7 days of homelab.
   Before: 1.64 green-but-unchanged runs per merged PR, median 12 and 90th percentile 872 minutes from first
   green to merge. Expected about 0.66, 32 and 137. Above 1.2 runs, or a median above 60 minutes, step 1d's turn is
