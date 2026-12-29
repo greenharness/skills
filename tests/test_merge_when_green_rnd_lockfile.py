@@ -49,6 +49,20 @@ def git(cwd, *git_args):
                           text=True, env=ENV, timeout=60).stdout.strip()
 
 
+def skill_patterns():
+    """The patterns the skill lists, parentheticals (which name examples) removed."""
+    start, end = "basename of each path against", ". A nested manifest"
+    listed = section(start, end)[len(start):]
+    return re.findall(r"`([^`]+)`", re.sub(r"\([^()]*\)", "", listed))
+
+
+def set_identity(repo):
+    """A commit identity of the repository's own, as CI has no global one."""
+    for k, v in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false"),
+                 ("core.hooksPath", "/dev/null")):
+        git(repo, "config", k, v)
+
+
 def triggers(names):
     """The step's basename rule: a changed path that matches a pattern triggers."""
     return [n for n in names if any(fnmatch.fnmatchcase(Path(n).name, p) for p in PATTERNS)]
@@ -65,9 +79,8 @@ class Wording(unittest.TestCase):
                   "missing manager"):
             self.assertIn(s, INSTALL, s)
 
-    def test_every_basename_pattern_is_named_in_the_step(self):
-        for p in PATTERNS:
-            self.assertIn(f"`{p}`", INSTALL, p)
+    def test_basename_patterns_are_exactly_those_the_step_lists(self):
+        self.assertEqual(set(skill_patterns()), set(PATTERNS))
 
     def test_yarn_berry_only(self):
         self.assertIn("Yarn Berry only", INSTALL)
@@ -94,9 +107,7 @@ def make_repo(scratch_dir):
     up, wt = scratch_dir / "up", scratch_dir / "wt"
     up.mkdir()
     git(up, "init", "-q", "-b", "main")
-    for k, v in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false"),
-                 ("core.hooksPath", "/dev/null")):
-        git(up, "config", k, v)
+    set_identity(up)
     files = {"package.json": "{}\n", "pnpm-lock.yaml": "lock 1\n", "docs/a.md": "a\n",
              "packages/app/package.json": "{}\n"}
     for path, body in files.items():
@@ -105,10 +116,7 @@ def make_repo(scratch_dir):
     git(up, "add", "-A")
     git(up, "commit", "-q", "-m", "base")
     subprocess.run(["git", "clone", "-q", str(up), str(wt)], check=True, env=ENV, timeout=60)
-    # the clone does not inherit the upstream's identity: set it on the clone, as CI has no global one
-    for k, v in (("user.email", "t@t"), ("user.name", "t"), ("commit.gpgsign", "false"),
-                 ("core.hooksPath", "/dev/null")):
-        git(wt, "config", k, v)
+    set_identity(wt)  # the clone does not inherit the upstream's identity
     git(wt, "checkout", "-q", "-b", "pr")
     return up, wt
 
@@ -161,7 +169,8 @@ class DiffFixtures(unittest.TestCase):
 class InstallFailsOnStaleLockfile(unittest.TestCase):
     """The extracted install, run for real on a stale pnpm fixture, exits non-zero."""
 
-    @unittest.skipUnless(shutil.which("pnpm"), "pnpm not installed")
+    @unittest.skipUnless(shutil.which("pnpm") or os.environ.get("PNPM_REQUIRED") == "1",
+                         "pnpm not installed")
     def test_pnpm_frozen_install_rejects_a_stale_root_lockfile_after_a_nested_change(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -177,17 +186,24 @@ class InstallFailsOnStaleLockfile(unittest.TestCase):
             # the extracted install command for pnpm, run at the root
             m = re.search(r"`(pnpm install --frozen-lockfile --ignore-scripts)`", INSTALL)
             self.assertIsNotNone(m, "pnpm install command not in the Install check")
-            rc = subprocess.run(m.group(1), shell=True, cwd=root, capture_output=True,
-                                text=True, env=PNPM_ENV, timeout=120).returncode
-            self.assertNotEqual(rc, 0)
+            out = subprocess.run(m.group(1), shell=True, cwd=root, capture_output=True,
+                                 text=True, env=PNPM_ENV, timeout=120)
+            self.assertNotEqual(out.returncode, 0)
+            self.assertIn("ERR_PNPM_OUTDATED_LOCKFILE", out.stdout + out.stderr)
 
 
 class InstallExitPropagates(unittest.TestCase):
-    """The extracted install command, against a fake pnpm that exits 1, returns 1."""
+    """The extracted install, in its wrapper, against a fake pnpm that exits 1, returns 1."""
 
     def test_fake_manager_exit_status_reaches_the_caller(self):
         m = re.search(r"`(pnpm install --frozen-lockfile --ignore-scripts)`", INSTALL)
         self.assertIsNotNone(m, "pnpm install command not in the Install check")
+        sentence = re.search(r"Wrap it in (.*?)\. ", INSTALL)
+        self.assertIsNotNone(sentence, "wrapper sentence not in the Install check")
+        wrappers = re.findall(r"`([^`]+)`", sentence.group(1))
+        self.assertEqual(wrappers, ["timeout 600", "gtimeout 600"])
+        available = [w for w in wrappers if shutil.which(w.split()[0], path=ENV.get("PATH", os.defpath))]
+        self.assertTrue(available, "neither timeout nor gtimeout is installed")
         with tempfile.TemporaryDirectory() as scratch:
             bindir = Path(scratch) / "bin"
             bindir.mkdir()
@@ -195,8 +211,8 @@ class InstallExitPropagates(unittest.TestCase):
             fake.write_text("#!/bin/sh\necho 'ERR_PNPM_OUTDATED_LOCKFILE' >&2\nexit 1\n")
             fake.chmod(0o755)
             env = dict(ENV, PATH=f"{bindir}:{ENV.get('PATH', os.defpath)}")
-            rc = subprocess.run(m.group(1), shell=True, cwd=scratch, env=env, capture_output=True,
-                                text=True, timeout=60).returncode
+            rc = subprocess.run(f"{available[0]} {m.group(1)}", shell=True, cwd=scratch, env=env,
+                                capture_output=True, text=True, timeout=60).returncode
             self.assertEqual(rc, 1)
         self.assertIn("Any other non-zero exit: do not merge", INSTALL)
 
