@@ -52,9 +52,9 @@ its exit table from the skill, and `test_no_ship_call` keeps it out.
 - The fixture sets the git identity through one helper.
 
 ## Phases
-- [ ] Phase 1 — the four test changes:
+- [x] Phase 1 — the four test changes:
   `tests/test_merge_when_green_rnd_lockfile.py`
-- [ ] Phase 2 — the skip condition honours `PNPM_REQUIRED=1`:
+- [ ] Phase 2 (code committed; CI log not yet observed) — the skip condition honours `PNPM_REQUIRED=1`:
   `tests/test_merge_when_green_rnd_lockfile.py`. CI installs the pinned pnpm,
   sets job-level `PNPM_REQUIRED: "1"`, installs coreutils on macOS only when
   neither `timeout` nor `gtimeout` exists, and runs the pnpm test once with
@@ -71,7 +71,7 @@ its exit table from the skill, and `test_no_ship_call` keeps it out.
 
 ## Verification
 Observed 2026-12-29, locally: each of the four mutations failed its own test
-(skill-only, list-only, `gtimeout 1`, fresh fixture); 15 tests OK unmutated;
+(skill-only, list-only, `gtimeout 1`, both wrappers renamed, fresh fixture); 15 tests OK unmutated;
 with pnpm off `PATH`, `PNPM_REQUIRED=1` errored and unset skipped;
 `./scripts/check.sh` exit 0, 344 tests. CI: not observed, no pull request yet.
 
@@ -84,6 +84,12 @@ with pnpm off `PATH`, `PNPM_REQUIRED=1` errored and unset skipped;
 - Phase 2, locally: with pnpm off `PATH`, `PNPM_REQUIRED=1` makes the stale
   test fail; unset, it skips.
 - Phase 2, CI: both runners print pnpm 10.30.2 and the stale test as `ok`.
+
+## Implementation review
+implementation-review: approve-with-changes, both `low` fixed in this plan's text (34k, 26 s).
+backend: approve-with-changes; deliberate: exact npm pin, version printed, not asserted (26k).
+backend: deliberate: fixture `check=True` kept, an existing line; the exit status still shows (18 s).
+lang:python: approve (25k, 12 s). platform: approve (24k, 25 s).
 
 ## Outcome
 
