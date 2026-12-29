@@ -93,6 +93,26 @@ extra check):
    irreversible step stays alone). The finding states the PRs, releases
    and previews the merge saves. The brief's `counts=` line names
    `merge-candidates`: rule on each pair it lists, and on any it missed.
+4. **Why not a stock tool?** Read `custom-code:<phases|->` and
+   `stock-option:yes|no` from the brief's `counts=` line. When your prompt
+   has no `counts=` (round 2, delta), read the plan's Phases and its
+   `## Stock option` section yourself. A section with no text counts as
+   absent. A non-empty `custom-code:` is not a finding by itself: it lists
+   the phases that touch code, including edits to existing files.
+
+   Ask only when there is no stock option and the plan adds a new script,
+   service, operator or wrapper. That means either of these:
+   - a new `.sh`, `.py`, `.ts`, `.go` or `.rs` file, or a new Dockerfile,
+     in a phase `custom-code:` lists (any phase when there is no `counts=`).
+     Test and fixture paths are excluded;
+   - a CRD, operator manifest or service directory in any phase, even with
+     `custom-code:-`.
+
+   A file is new when the phase says so, or Glob does not find it in the
+   repository. The finding is `[high]`. It asks for a `## Stock option`
+   section naming the stock tool that could do the job (a platform feature
+   already in use, a configured product, a published operator) and why it is
+   not used. "None, because X" is accepted.
 
 A `remove` or `merge` finding keeps its severity bracket and names its
 kind as a bare word right after it: `[medium] remove: …`,
