@@ -61,6 +61,9 @@ A general-purpose `sonnet` agent followed the worktree's prompt on fixture plans
   `relais.toml` caps `check.sh` at 120 s and it took 157 s here. Its candidate
   was applied by hand and checked as above; the ticket is held, not closed.
 
+## Implementation review
+approve, no findings (tree `5b4b546065a6`, 29k tokens, 46 s). Left: PR, merge and ticket closure.
+
 ## Non-goals
 No greenbelay change, no hook or gate, no new release of the skills tarball
 in this plan. Installed seats ask only once the next skills tag is pinned in
