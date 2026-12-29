@@ -61,11 +61,20 @@ its exit table from the skill, and `test_no_ship_call` keeps it out.
   `-v`: `.github/workflows/ci.yaml`
 
 ## Decision log
+- 2026-12-29 — Held before the pull request: relais run
+  `run-663cb7cd8ee04-9a43` ended `blocked` (`check.sh` passed its 120 s limit on
+  the base revision, host load about 50). To resume: implementation review,
+  push, pull request, CI log of both runners.
 - 2026-12-29 — Part 1 ruled out, because the text it names no longer exists.
 - 2026-12-29 — `npm install -g pnpm@10.30.2` rather than a third-party action,
   because the runners already have npm and the pin is by exact version.
 
 ## Verification
+Observed 2026-12-29, locally: each of the four mutations failed its own test
+(skill-only, list-only, `gtimeout 1`, fresh fixture); 15 tests OK unmutated;
+with pnpm off `PATH`, `PNPM_REQUIRED=1` errored and unset skipped;
+`./scripts/check.sh` exit 0, 344 tests. CI: not observed, no pull request yet.
+
 - Phase 1, each mutation alone and restored afterwards:
   - a pattern added only to the skill's list fails the equality test;
   - a pattern added only to `PATTERNS` fails it too;
