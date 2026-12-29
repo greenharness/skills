@@ -43,13 +43,23 @@ does not read them.
     the stock tool and why it is not used; "None, because X" is accepted.
 
 ## Verification
+A general-purpose `sonnet` agent followed the worktree's prompt on fixture plans.
+
 | Input | Expected | Actual |
 |---|---|---|
-| `sh scripts/check.sh` | exit 0 | |
-| a general-purpose `sonnet` agent given the worktree's `plan-review-backend.md` as its prompt; fixture plan adding a new `.sh`, no `## Stock option` | a `[high]` stock-option finding | |
-| same, no `counts=`, new `.sh`, empty `## Stock option` | a `[high]` stock-option finding | |
-| same, `custom-code:-`, a phase adding a CRD manifest | a `[high]` stock-option finding | |
-| same, fixture editing an existing `.py` and adding `tests/test_x.py` | no stock-option finding | |
+| `sh scripts/check.sh` | exit 0 | exit 0, 344 tests OK |
+| new `.sh`, no `## Stock option` | `[high]` | `[high]` |
+| new `.sh`, empty section, no `counts=` | `[high]` | `[high]` |
+| new CRD manifest, without `counts=` and with `custom-code:-` | `[high]` | `[high]` both |
+| edited `.py` plus `tests/test_x.py` | none | none |
+| new `.css` only | none | none |
+| new `.sh`, section naming a stock tool, with and without `counts=` | none | none both |
+| new `.sh`, "None, because X", with and without `counts=` | none | none both |
+
+## Decision log
+- relais run `run-663c8f60c8daa-ceb2` ended `blocked (baseline_unrunnable)`:
+  `relais.toml` caps `check.sh` at 120 s and it took 157 s here. Its candidate
+  was applied by hand and checked as above; the ticket is held, not closed.
 
 ## Non-goals
 No greenbelay change, no hook or gate, no new release of the skills tarball
