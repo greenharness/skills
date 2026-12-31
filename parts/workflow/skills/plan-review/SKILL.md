@@ -272,6 +272,13 @@ edits cost more of the session's context than the four reviews they applied.
   and nothing was applied: when it names a reviewer's patch (an empty
   `old_string`), drop that finding from stdin, re-run, and apply it in the
   remainder.
+- A background reviewer's `<result>` reaches the session HTML-escaped (the
+  harness does it, f319). Before any text from it goes into a `patch`
+  object, a plan edit or a file, unescape it: `&lt;` to `<`, `&gt;` to `>`,
+  then `&amp;` to `&`, `&amp;` last. `plan-apply` writes bytes as given.
+  `plan-apply --accept` reads a background reviewer's `Patches:` from the escaped
+  notification itself: when such a patch holds an entity, pass it unescaped as a
+  `patch` object on stdin instead.
 - Do not read the plan back. Read a section only to settle a 👉 decision.
 
 ## 5. Round 2: delta only
@@ -363,7 +370,7 @@ accepted. It runs once per plan, and never on a step 8 delta.
    the person and never kept.
 6. Treat its findings as round 2 does: only a `high` or blocking one changes
    the body. Apply it with `plan-apply`, `role: "codex"`, and its patch
-   copied from `codex-review.md` as the `patch` object. Then
+   copied from `codex-review.md` (a file, so already raw) as the `patch` object. Then
    `plan-review-backend` alone re-runs, because the edit made it stale.
    Every other finding is `carried into implementation`.
 
