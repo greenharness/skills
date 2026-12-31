@@ -366,6 +366,10 @@ below names one of them.
      step 2c profile, so they all run in parallel.
   4. Post `returned: <verdict> (<tokens>, <seconds>)`, one line per
      reviewer as each returns (`k/N returned: <role> <verdict> …`).
+     A background reviewer's `<result>` arrives HTML-escaped in its
+     notification (the harness does it; a foreground result is already raw): before copying text from it into a fix, a patch or
+     the plan, unescape `&lt;` to `<`, `&gt;` to `>`, then `&amp;` to `&`,
+     `&amp;` last.
   5. Record it in the plan under `## Implementation review`, one line per
      reviewer and at most 5 lines in all, about 20 words each, verdict
      first: the verdict; findings fixed;
