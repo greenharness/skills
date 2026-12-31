@@ -10,8 +10,8 @@ plan-id: p-01MB76HR9YCKEZ4BDDR9QZCDD5
 ## Review panel
 👉 **Decide:** none — approve if two skill sentences and a pin test close f510.
 **Changed by review:** Codex patch marked raw; stdin-patch stopgap for plan-apply --accept; whole suite.
-📍 skills · 296 words · next: Phase 1: land the skill sentences and the test. Panel: architect, backend, po (sonnet-5-6).
-**Verdicts:** 3 approve; 0 carried; words 204 → 296 (×1.45).
+📍 skills · 298 words · next: Phase 1: land the skill sentences and the test. Panel: backend (sonnet-5-6).
+**Verdicts:** 1 approve; 0 carried; words 204 → 298 (×1.46).
 
 ## Picture
 
@@ -37,8 +37,8 @@ that order, `&amp;` last. No harness change.
 ### Phase 1: the step and its test
 
 1. `parts/workflow/skills/plan-review/SKILL.md`: one paragraph after the `plan-apply` remainder list,
-   and a clause in step 6.6 saying the Codex patch is already raw.
-2. `parts/workflow/skills/worktree-task/SKILL.md` F4b step 5: one sentence on findings copied into a fix.
+   and a clause in section 6b step 6 saying the Codex patch is already raw.
+2. `parts/workflow/skills/worktree-task/SKILL.md` F4b step 4: one sentence on findings copied into a fix.
 3. `tests/test_unescape_reviewer_result.py` pins the sentence in both skills.
 
 ## Non-goals
@@ -58,4 +58,4 @@ The PR body records a search of `parts/**/SKILL.md`: only `plan-review` and `wor
 
 Round 1: architect, backend, po approve-with-changes (plan-apply --accept reads the escaped notification: filed as a leftover; Codex patch is raw; whole suite). Round 2: all approve. Codex: not installed.
 
-<!-- panel: repos=skills adds= reviewers=architect,backend,po body-sha=10c94dc3fde4 -->
+<!-- panel: repos=skills adds= reviewers=architect,backend,po body-sha=b69a606ef7b1 -->
