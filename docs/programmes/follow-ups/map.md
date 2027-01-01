@@ -39,6 +39,14 @@ worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2027-01-01, held run of decisions f512 (decisions PR #1321, merged): two tickets
+filed from its leftovers.
+[minor-chime](minor-chime-sync-installed-browser-check-to-v0-41-0.md) refreshes the
+installed `browser-check` from v0.41.0, which holds #132.
+[swift-ibis](swift-ibis-re-run-browser-check-login-branch-with-132-text.md), blocked by
+minor-chime, re-runs the login branch and decides whether the `not checked:` relay
+tail is a literal.
+
 2026-12-27, fold of t08 (skills PR #183, merged): t08 closed, its decision is in
 Decisions above, and its line is appended to t06's Resolution. t09 is decided and
 closed as moot. Filed from its leftovers:
